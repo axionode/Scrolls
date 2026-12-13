@@ -1,0 +1,6 @@
+build/
+dist/
+Scrolls Data/
+debug-*.flag
+debug-*.log
+*.scrollsbak

@@ -1,0 +1,230 @@
+#pragma once
+// Scrolls application shell (ADR-0002, ADR-0020): window, menu bar, document tabs, start screen, editor screen,
+// dialogs and toasts. Documents live in OpenDoc; the session service keeps every change safe (ADR-0017).
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/i18n.h"
+#include "doc/cleanup.h"
+#include "doc/edit.h"
+#include "doc/profile.h"
+#include "editor/docview.h"
+#include "editor/pdfrender.h"
+#include "formats/pdfdoc.h"
+#include "formats/formats.h"
+#include "services/library.h"
+#include "services/session.h"
+#include "ui/ui.h"
+
+namespace sc {
+
+using ui::Align;
+using ui::Color;
+using ui::Font;
+using ui::Icon;
+using ui::Id;
+using ComPtrBitmap = Microsoft::WRL::ComPtr<ID2D1Bitmap1>;
+using ui::makeId;
+using ui::Rect;
+
+class App;
+
+struct Dialog {
+    virtual ~Dialog() = default;
+    virtual float width() const { return 520; }
+    virtual float height(App& a) const = 0;
+    virtual void draw(App& a, ui::Ctx& c, const Rect& r) = 0;
+    bool done = false;
+};
+
+struct Toast {
+    std::wstring text;
+    bool error = false;
+    double until = 0;
+    std::wstring actionLabel;
+    std::function<void()> action;
+};
+
+struct OpenDoc {
+    std::string id;                    // session id (uuid)
+    doc::Document doc;
+    doc::History hist;
+    editor::DocView view;
+    std::wstring path;                 // empty for new documents
+    fmt::Format format = fmt::Format::Unknown;
+    std::string encoding = "utf-8";
+    bool dirtyFile = false;            // changes not written to the file
+    std::wstring title;
+    fmt::ImportReport report;
+    bool reportShown = false;
+    std::map<std::string, std::string> sourceProps;
+    std::vector<std::string> traces;
+    std::vector<std::pair<std::string, std::string>> origin;   // where the file was made, from the file itself
+    bool snapshotPending = false;
+    double lastChange = 0, lastSnapshot = 0;
+    std::map<std::string, std::string> fieldValues;   // template fields last used in export
+    std::string templateId;            // set while editing a template itself (ADR-0011)
+    // PDF mode (ADR-0024): the original file, its parsed form and the page renderer
+    bool pdfMode = false;
+    Bytes pdfBytes;
+    std::shared_ptr<pdf::Document> pdfDoc;
+    std::shared_ptr<editor::PdfRender> pdfRender;
+};
+
+enum Cmd : int {
+    CmdNone = 0,
+    CmdNewDoc = 1, CmdOpenFile, CmdFromTemplateDlg, CmdSaveDoc, CmdSaveAsDoc, CmdSaveTemplateDlg, CmdExportDlg, CmdPrintDlg,
+    CmdVersionsDlg, CmdExitApp, CmdClearRecentList, CmdCloseTab,
+    CmdUndoEdit = 20, CmdRedoEdit, CmdCutSel, CmdCopySel, CmdPasteClip, CmdPastePlainClip, CmdPasteCleanClip, CmdFindDlg,
+    CmdReplaceDlg, CmdSelectAllText,
+    CmdInsertTable = 40, CmdInsertImage, CmdInsertFacsimile, CmdInsertSeparator, CmdInsertPageBreak, CmdInsertHeaderFooter,
+    CmdFmtBold = 60, CmdFmtItalic, CmdFmtUnderline, CmdFmtStrike, CmdFmtParagraph, CmdFmtPageSetup, CmdFmtOrientation,
+    CmdFmtProfiles, CmdFmtLandscape, CmdFmtPortrait,
+    CmdToolCleanText = 80, CmdToolCleanKeep, CmdToolCleanDlg, CmdToolListsToDash, CmdToolSpelling, CmdToolProperties,
+    CmdToolTemplates, CmdToolSettings,
+    CmdViewInvisibles = 100, CmdViewZoom, CmdLangEn, CmdLangRu, CmdViewFitWidth, CmdView100,
+    CmdHelpTopics = 120, CmdHelpKeys, CmdHelpAbout,
+    CmdSpellAdd = 150, CmdSpellIgnore, CmdSpellBase = 160,   // + suggestion index (up to 10)
+    CmdTableRowAbove = 170, CmdTableRowBelow, CmdTableColLeft, CmdTableColRight, CmdTableDelRow, CmdTableDelCol, CmdTableDelete,
+    CmdFloatRuleBase = 180,    // + FloatRule
+    CmdFloatFront = 190, CmdFloatBehind, CmdFloatCorner, CmdFloatResetSize, CmdFloatInline, CmdFloatDelete, CmdImageToFloat,
+    CmdImageResetSize, CmdFloatSize,
+    CmdStyleBase = 200,        // + StyleId
+    CmdRecentBase = 1000,      // + index in the recent list
+};
+
+class App {
+public:
+    bool init(HWND h);
+    void shutdown();
+    void frame();
+    void onActivity() {}
+    bool onTimer();
+    float uiScale() const { return uiScale_ / 100.0f; }
+    void openFiles(const std::vector<std::wstring>& paths);
+
+    bool maximized = false;
+    HWND hwnd = nullptr;
+    ui::Gfx gfx;
+    ui::Ctx ctx{gfx};
+    Library lib;
+    Session session;
+    std::unique_ptr<Dialog> dialog;
+
+    void showDialog(std::unique_ptr<Dialog> d);
+    void showToast(const std::wstring& text, bool error = false);
+    void showToastAction(const std::wstring& text, const std::wstring& label, std::function<void()> fn);
+    void runCommand(int cmd);
+    void later(std::function<void()> fn) { deferred_ = std::move(fn); }
+
+    // documents
+    OpenDoc* active() { return activeIdx_ >= 0 && activeIdx_ < (int)docs_.size() ? docs_[(size_t)activeIdx_].get() : nullptr; }
+    OpenDoc* newDocument(doc::Document d, const std::wstring& title);
+    void activate(int idx);
+    void closeTab(int idx, bool force = false);
+    bool saveDoc(OpenDoc& d, bool saveAs);
+    bool writeFile(const std::wstring& path, const Bytes& data);
+    bool exportTo(OpenDoc& d, fmt::Format f, const std::wstring& path, const fmt::ExportStyle& st, const doc::Meta& meta,
+                  bool fileDates);
+    std::wstring pickSave(const std::wstring& defName, fmt::Format& f, bool allowAll);
+    void showInFolder(const std::wstring& file);
+    void runCleanup(bool modeA, const doc::CleanupOptions* custom = nullptr);
+    void runListsToDash();
+    doc::Profile customProfile() const { return custom_; }
+    doc::Profile profileFor(const doc::Document& d) const;
+    void applyProfile(OpenDoc& d);
+    void restoreSessionDoc(const std::string& id);
+    std::vector<SessionDoc> unclosed;      // session docs not open in a tab
+    bool propertiesOpen = false;
+    bool facsimileOpen = false;
+    bool findOpen = false, replaceOpen = false;
+    std::wstring findText, replaceText;
+    bool findCase = false;
+
+    friend struct EditorUi;
+
+    int language() const { return lang_; }
+    void setLanguage(int l);
+    void setCustomProfile(const doc::Profile& p);
+
+    // templates (ADR-0011)
+    void newFromTemplate(const std::string& id);
+    void editTemplate(const std::string& id);
+    bool saveTemplateDoc(OpenDoc& d);
+    void loadSourceInfo(OpenDoc& d);
+
+    // pictures and facsimiles (ADR-0012)
+    void insertImageFromFile();
+    std::wstring pickImage();
+    void drawFacsimilePanel(const Rect& r, OpenDoc& d);
+    void placeFacsimile(const FacsimileInfo& f);
+    void reloadFacsimiles() { facsimilesDirty_ = true; }
+    std::vector<FacsimileInfo> facsimiles_;
+    bool facsimilesDirty_ = true;
+    std::map<std::string, ComPtrBitmap> faxThumbs_;
+    void normalizeMedia(doc::Document& d);
+    void openPdf(const std::wstring& path, const Bytes& data);   // PDF mode (ADR-0024)
+    bool setupPdfMode(OpenDoc& d, const Bytes& data, bool buildPages);
+    bool savePdf(OpenDoc& d, const std::wstring& path, const doc::Meta& meta, bool fileDates);
+
+    // spelling context menu state (ADR-0015)
+    Text spellWord_;
+    std::vector<Text> spellSuggest_;
+    int spellBlock_ = -1, spellA_ = 0, spellE_ = 0;
+    uint64_t spellRev_ = 0;
+
+private:
+    void drawTitleBar(const Rect& r);
+    void drawStart(const Rect& r);
+    void drawEditor(const Rect& r);
+    void drawToast();
+    void drawDialog();
+    void handleShortcuts();
+    void handleMenus();
+    std::vector<ui::MenuItem> menuItems(int menu);
+    std::vector<std::wstring> pickOpen();
+    void reloadRecent();
+    void reloadUnclosed();
+    void openOne(const std::wstring& path);
+    void wireDoc(OpenDoc& d);
+    void tickSession(bool force);
+    SessionDoc infoOf(const OpenDoc& d) const;
+
+    std::vector<std::unique_ptr<OpenDoc>> docs_;
+    int activeIdx_ = -1;
+    Toast toast_;
+    std::function<void()> deferred_;
+    int uiScale_ = 100;
+    int lang_ = 0;
+    std::vector<RecentFile> recent_;
+    bool recentDirty_ = true;
+    int recentMenuPath_ = -1;
+    doc::Profile custom_;
+    double lastTick_ = 0;
+};
+
+std::unique_ptr<Dialog> makeAboutDialog();
+std::unique_ptr<Dialog> makeKeysDialog();
+std::unique_ptr<Dialog> makeExportDialog(App& a, OpenDoc& d);
+std::unique_ptr<Dialog> makeSaveTemplateDialog(App& a, OpenDoc& d);
+std::unique_ptr<Dialog> makeTemplatesDialog(App& a);
+std::unique_ptr<Dialog> makeSettingsDialog(App& a);
+std::unique_ptr<Dialog> makeTableDialog(App& a, OpenDoc& d);
+std::unique_ptr<Dialog> makeHeaderFooterDialog(App& a, OpenDoc& d, int sectBlock, bool focusFooter);
+std::unique_ptr<Dialog> makePageListDialog(App& a, OpenDoc& d);
+void drawFloatBar(App& a, OpenDoc& d, const Rect& content);
+std::vector<ui::MenuItem> floatMenu(OpenDoc& d);
+std::unique_ptr<Dialog> makeFloatSizeDialog(App& a, OpenDoc& d);
+std::unique_ptr<Dialog> makeFacsimileDialog(App& a, const std::wstring& path, const std::string& editId);
+std::unique_ptr<Dialog> makeCleanupDialog(App& a, OpenDoc& d);
+std::unique_ptr<Dialog> makeCloseDialog(App& a, int idx);
+std::unique_ptr<Dialog> makeLossyDialog(App& a, OpenDoc& d);
+std::wstring trf(S s, const std::wstring& arg);   // replaces %s / %d
+std::wstring fileNameOf(const std::wstring& p);
+const wchar_t* filterName(fmt::Format f);
+const wchar_t* extOf(fmt::Format f);
+
+}  // namespace sc

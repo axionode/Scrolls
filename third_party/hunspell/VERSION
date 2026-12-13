@@ -1,0 +1,2 @@
+1.7.2
+Scrolls patch: csutil.cxx myopen() opens \\?\-prefixed UTF-8 paths through std::filesystem on any Windows compiler (MinGW too).

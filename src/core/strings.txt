@@ -1,0 +1,496 @@
+# id | English | Russian. Both translations are mandatory (ADR-0021). Run tools/gen_strings.py after editing.
+AppName|Scrolls|Scrolls
+Ok|OK|OK
+Cancel|Cancel|Отмена
+Close|Close|Закрыть
+Create|Create|Создать
+Search|Search|Поиск
+Open|Open|Открыть
+Today|Today|Сегодня
+Tomorrow|Tomorrow|Завтра
+Yesterday|Yesterday|Вчера
+Undo|Undo|Отменить
+MenuFile|File|Файл
+MenuEdit|Edit|Правка
+MenuInsert|Insert|Вставка
+MenuFormat|Format|Формат
+MenuTools|Tools|Инструменты
+MenuView|View|Вид
+MenuHelp|Help|Справка
+CmdNew|New document|Новый документ
+CmdOpen|Open…|Открыть…
+CmdFromTemplate|New from template…|Из шаблона…
+CmdRecent|Recent files|Недавние файлы
+CmdSave|Save|Сохранить
+CmdSaveAs|Save as…|Сохранить как…
+CmdSaveTemplate|Save as template…|Сохранить как шаблон…
+CmdExport|Export…|Экспорт…
+CmdPrint|Print…|Печать…
+CmdVersions|Document versions…|Версии документа…
+CmdExit|Exit|Выход
+CmdRedo|Redo|Повторить
+CmdCut|Cut|Вырезать
+CmdCopy|Copy|Копировать
+CmdPaste|Paste|Вставить
+CmdPastePlain|Paste as text|Вставить как текст
+CmdPasteClean|Paste and clean|Вставить с очисткой
+CmdFind|Find…|Найти…
+CmdReplace|Replace…|Заменить…
+CmdSelectAll|Select all|Выделить всё
+CmdTable|Table|Таблица
+CmdImage|Image…|Изображение…
+CmdFacsimile|Facsimile|Факсимиле
+CmdSeparator|Separator line|Разделитель
+CmdPageBreak|Page break|Разрыв страницы
+CmdBold|Bold|Жирный
+CmdItalic|Italic|Курсив
+CmdUnderline|Underline|Подчёркнутый
+CmdStrike|Strikethrough|Зачёркнутый
+CmdParagraph|Paragraph…|Абзац…
+CmdPageSetup|Page setup…|Параметры страницы…
+CmdOrientation|Page orientation|Ориентация листа
+CmdProfiles|Profiles…|Профили…
+CmdCleanText|Clean to plain text|Очистка до текста
+CmdCleanKeep|Clean, keep formatting|Очистка с оформлением
+CmdCleanDialog|Cleanup…|Очистка…
+CmdListsToDash|Lists to dashes|Списки в тире
+CmdSpelling|Spelling|Орфография
+CmdProperties|Document properties|Свойства документа
+CmdTemplates|Templates library|Библиотека шаблонов
+CmdSettings|Settings|Настройки
+CmdInvisibles|Hidden characters|Непечатные символы
+CmdZoom|Zoom|Масштаб
+CmdLanguage|Interface language|Язык интерфейса
+LangEnglish|English|English
+LangRussian|Русский|Русский
+CmdHelp|Help|Справка
+CmdKeys|Keyboard shortcuts|Горячие клавиши
+CmdAbout|About Scrolls|О программе
+StartTitle|Documents without the noise|Документы без лишнего
+StartSubtitle|Open a file or start a new one. Cleanup, export with metadata and templates are one click away.|Откройте файл или начните новый. Очистка, экспорт с метаданными и шаблоны в одно нажатие.
+StartRecent|Recent files|Недавние файлы
+StartNoRecent|No recent files yet. Files you open will appear here.|Недавних файлов пока нет. Открытые файлы появятся здесь.
+StartDrop|You can also drop a file onto this window.|Файл можно просто перетащить в это окно.
+StartWhat|What Scrolls does|Что умеет Scrolls
+HintNew|Create an empty document|Создать пустой документ
+HintOpen|DOCX, DOC, ODT, RTF, MD, TXT, HTML or PDF|DOCX, DOC, ODT, RTF, MD, TXT, HTML или PDF
+HintTemplate|Start from a saved template|Начать с сохранённого шаблона
+FeatClean|Clean to plain text, or clean and keep formatting|Очистка до текста или с сохранением оформления
+FeatLists|Bullets and numbering to short dashes|Маркеры и нумерация в короткие тире
+FeatExport|Export with full control of metadata and dates|Экспорт с полным контролем метаданных и дат
+FeatTemplates|Templates with groups and tags|Шаблоны с группами и тегами
+FeatFacsimile|Facsimile on any page, also on ready PDFs|Факсимиле на любых страницах, в том числе в готовых PDF
+FeatRecovery|Every keystroke is protected from crashes|Каждое нажатие защищено от сбоев
+NotYet|Not available yet: this part of Scrolls is in development (see ADR/FEATURES.md).|Пока недоступно: эта часть Scrolls в разработке (см. ADR/FEATURES.md).
+OpenedForLater|The editor arrives in milestone M1. The file is added to recent files.|Редактор появится в вехе M1. Файл добавлен в недавние.
+FileMissing|File not found|Файл не найден
+RemoveRecent|Remove from list|Убрать из списка
+ClearRecent|Clear list|Очистить список
+OpenFilterDocs|Documents|Документы
+OpenFilterAll|All files|Все файлы
+DataFallback|Portable mode is unavailable: data is stored in|Портативный режим недоступен: данные хранятся в
+Version|Version|Версия
+DataFolder|Data folder|Папка данных
+AboutText|Portable offline document editor for Windows 10 and 11. Nothing is ever sent anywhere.|Портативный офлайн-редактор документов для Windows 10 и 11. Ничего никуда не отправляется.
+MilestoneNote|Foundation build (milestone M0): window, menus, start screen, settings and data folder. The editor arrives in milestone M1.|Сборка фундамента (веха M0): окно, меню, стартовый экран, настройки и папка данных. Редактор появится в вехе M1.
+KeysTitle|Keyboard shortcuts|Горячие клавиши
+ErrStart|Scrolls could not start: graphics or data folder unavailable.|Scrolls не смог запуститься: недоступна графика или папка данных.
+Untitled|Untitled|Без имени
+TabClose|Close tab|Закрыть вкладку
+StartUnclosed|Unclosed documents|Незакрытые документы
+UnsavedChanges|unsaved changes|есть несохранённые изменения
+Recovered|Scrolls was closed unexpectedly. Restored documents: %d|Scrolls был закрыт аварийно. Восстановлено документов: %d
+RemoveFromSession|Close for good|Закрыть окончательно
+StyleNormal|Normal|Обычный
+StyleTitle|Title|Название
+StyleH1|Heading 1|Заголовок 1
+StyleH2|Heading 2|Заголовок 2
+StyleH3|Heading 3|Заголовок 3
+StyleH4|Heading 4|Заголовок 4
+StyleH5|Heading 5|Заголовок 5
+StyleH6|Heading 6|Заголовок 6
+StyleQuote|Quote|Цитата
+StyleCode|Code|Код
+ColorAuto|Automatic|Авто
+HighlightNone|No highlight|Без выделения
+TipUndo|Undo the last change|Отменить последнее действие
+TipRedo|Redo what was undone|Повторить отменённое
+TipStyle|Paragraph style: normal text, title, headings, quote, code|Стиль абзаца: обычный текст, название, заголовки, цитата, код
+TipFont|Font of the selected text. Built-in fonts are embedded on export|Шрифт выделенного текста. Встроенные шрифты внедряются при экспорте
+TipSize|Font size in points|Размер шрифта в пунктах
+TipBold|Make the selected text bold|Сделать выделенный текст жирным
+TipItalic|Make the selected text italic|Сделать выделенный текст курсивом
+TipUnderline|Underline the selected text|Подчеркнуть выделенный текст
+TipStrike|Strike through the selected text|Зачеркнуть выделенный текст
+TipColor|Text color|Цвет текста
+TipHighlight|Highlight color (marker)|Выделение цветом (маркер)
+TipAlignLeft|Align left|По левому краю
+TipAlignCenter|Center|По центру
+TipAlignRight|Align right|По правому краю
+TipJustify|Justify|По ширине
+TipBullets|Bulleted list|Маркированный список
+TipNumbers|Numbered list|Нумерованный список
+TipIndentLess|Decrease indent or list level|Уменьшить отступ или уровень списка
+TipIndentMore|Increase indent or list level|Увеличить отступ или уровень списка
+TipSeparator|Insert a separator line|Вставить разделительную линию
+TipPageBreak|Start a new page|Начать новую страницу
+TipCleanText|Removes extra spaces, tabs, empty lines, hidden characters, Markdown and all formatting. The result is clean Times text. Ctrl+Z undoes it|Убирает лишние пробелы, табы, пустые строки, невидимые символы, разметку и всё оформление. Результат: чистый текст Times. Ctrl+Z отменяет
+TipCleanKeep|Removes extra spaces, tabs, empty lines and hidden characters. Bold, headings, colors and fonts stay. Ctrl+Z undoes it|Убирает лишние пробелы, табы, пустые строки и невидимые символы. Жирный, заголовки, цвета и шрифты остаются. Ctrl+Z отменяет
+TipListsToDash|Turns bullets and numbering into lines that start with a short dash|Превращает маркеры и нумерацию в строки с коротким тире
+TipProfile|Document look: as in the file, Classic (Times, white page) or your theme. Explicit formatting stays; to apply the look to all text use cleanup|Вид документа: как в файле, Классика (Times, белый лист) или ваша тема. Явное оформление сохраняется; чтобы применить вид ко всему тексту, используйте очистку
+ProfileAsFile|As in file|Как в файле
+ProfileClassic|Classic|Классика
+ProfileNordic|Nordic|Nordic
+TipInvisibles|Show spaces, tabs, paragraph marks and suspicious hidden characters|Показать пробелы, табы, концы абзацев и подозрительные невидимые символы
+TipProperties|Document properties and metadata|Свойства и метаданные документа
+TipExport|Export with full control of metadata and dates|Экспорт с полным контролем метаданных и дат
+TipZoom|Zoom. Ctrl+mouse wheel also zooms, Ctrl+0 resets|Масштаб. Также Ctrl+колесо мыши, Ctrl+0 сбрасывает
+TipSave|Save to the file|Сохранить в файл
+TipFind|Find and replace|Найти и заменить
+StatusPage|Page|Стр.
+StatusOf|of|из
+StatusWords|Words|Слов
+StatusChars|Characters|Знаков
+StatusSavedSession|Saved in session|Сохранено в сеансе
+StatusSaving|Saving…|Сохраняется…
+StatusFileUnsaved|File not saved|Файл не сохранён
+TipStatusSaved|Your text is safe even if Scrolls crashes. To update the file itself, press Ctrl+S|Ваш текст в безопасности даже при сбое. Чтобы обновить сам файл, нажмите Ctrl+S
+FindPh|Find|Найти
+ReplacePh|Replace with|Заменить на
+FindCase|Match case|Учитывать регистр
+ReplaceOne|Replace|Заменить
+ReplaceAll|Replace all|Заменить все
+FindNone|No matches|Совпадений нет
+ReplacedN|Replaced: %d|Заменено: %d
+FindHint|^t tab, ^s non-breaking space, ^l line break|^t таб, ^s неразрывный пробел, ^l разрыв строки
+CleanedReport|Cleaned: %d changes|Очищено мест: %d
+CleanNothing|The text is already clean|Текст уже чистый
+ListsReport|List items converted: %d|Преобразовано элементов списка: %d
+ListsNothing|No lists found|Списков не найдено
+CleanupTitle|Cleanup|Очистка
+CleanupModeA|To plain text|До текста
+CleanupModeB|Keep formatting|С оформлением
+CleanupScope|Applies to the selected paragraphs, or to the whole document when nothing is selected.|Применяется к выделенным абзацам, а если ничего не выделено, ко всему документу.
+CleanupApply|Apply|Применить
+CleanupTotal|Changes to make|Будет изменено мест
+CleanupGroupChars|CHARACTERS|СИМВОЛЫ
+CleanupGroupSpaces|SPACES AND TABS|ПРОБЕЛЫ И ТАБЫ
+CleanupGroupParas|PARAGRAPHS|АБЗАЦЫ
+CleanupGroupMarkup|MARKUP AND LISTS|РАЗМЕТКА И СПИСКИ
+CleanupGroupFormat|FORMATTING|ОФОРМЛЕНИЕ
+CleanupGroupTypo|TYPOGRAPHY|ТИПОГРАФИКА
+Rule_s1_zero_width|Zero-width characters|Символы нулевой ширины
+Rule_s2_tags|Hidden Unicode tag characters|Скрытые символы-теги Unicode
+Rule_s3_bidi|Text direction marks|Метки направления текста
+Rule_s4_soft_hyphen|Soft hyphens|Мягкие переносы
+Rule_s5_controls|Control characters and Word bullet symbols|Управляющие символы и символы маркеров Word
+Rule_s6_spaces|Non-breaking and special spaces → normal space|Неразрывные и особые пробелы → обычный пробел
+Rule_s7_mixed_scripts|Latin look-alike letters in Cyrillic words (Мoсква → Москва)|Латинские буквы-двойники в русских словах (Мoсква → Москва)
+Rule_w1_multi_space|Two or more spaces → one|Два и больше пробелов → один
+Rule_w2_edge_space|Spaces at the start and end of paragraphs|Пробелы в начале и конце абзацев
+Rule_w3_punct_space|Space before , . ; : ! ? ) and after (|Пробел перед , . ; : ! ? ) и после (
+Rule_w4_tab_to_space|Tabs → space|Табы → пробел
+Rule_w5_multi_tab|Several tabs → one|Несколько табов → один
+Rule_w6_line_breaks|Line breaks inside paragraphs → space|Разрывы строки внутри абзаца → пробел
+Rule_p1_empty|Empty paragraphs|Пустые абзацы
+Rule_p2_join_lines|Join lines broken inside a sentence (text from PDF)|Склеить строки, разорванные внутри предложения (текст из PDF)
+Rule_p3_dehyphen|Remove word hyphenation at joined lines|Убрать перенос слов на стыке строк
+Rule_m1_markdown|Markdown marks (**, #, `, [link](…))|Разметка Markdown (**, #, `, [ссылка](…))
+Rule_m2_html|HTML tags and entities as text (<b>, &nbsp;)|HTML-теги и сущности в тексте (<b>, &nbsp;)
+Rule_m3_typed_markers|Hand-typed list markers → dash|Набранные вручную маркеры → тире
+Rule_m4_real_lists|Lists → lines with a dash|Списки → строки с тире
+Rule_f1_char_fmt|Fonts, sizes, colors, bold, italic, underline|Шрифты, размеры, цвета, жирный, курсив, подчёркивание
+Rule_f2_keep_sup_sub|Keep superscript and subscript (m², H₂O)|Оставить верхний и нижний индекс (м², H₂O)
+Rule_f3_styles|Headings and styles → normal text|Заголовки и стили → обычный текст
+Rule_f4_keep_headings|Keep headings as headings|Оставить заголовки заголовками
+Rule_f5_para_fmt|Alignment, indents and spacing → default|Выравнивание, отступы и интервалы → по умолчанию
+Rule_f6_links|Links → plain text|Ссылки → обычный текст
+Rule_f11_classic|Apply the Classic look (Times)|Применить вид «Классика» (Times)
+Rule_t1_em_dash|Long dash — → short dash –|Длинное тире — → короткое –
+Rule_t2_spaced_hyphen|Hyphen between spaces → short dash|Дефис между пробелами → короткое тире
+Rule_t3_quotes|Quotes to one style («» for Russian)|Кавычки к одному виду («» для русского)
+Rule_t4_ellipsis|Ellipsis character … → three dots|Символ многоточия … → три точки
+ExportTitle|Export|Экспорт
+ExportFormat|Format|Формат
+ExportFile|File|Файл
+ExportBrowse|Choose…|Выбрать…
+ExportProfile|Look|Оформление
+ExportThemeColors|Keep theme colors (dark page)|Сохранить цвета темы (тёмный лист)
+ExportEmbedFonts|Embed built-in fonts|Внедрить встроенные шрифты
+ExportMeta|METADATA|МЕТАДАННЫЕ
+ExportDatesNow|Set created and modified to now|Поставить текущие дату и время
+ExportFromSource|As in source file|Как в исходном файле
+ExportClearAll|Clear all|Очистить всё
+ExportFileDates|Give the file itself the same dates in Windows|Те же даты у самого файла в Windows
+ExportFields|TEMPLATE FIELDS|ПОЛЯ ШАБЛОНА
+ExportDo|Export|Экспортировать
+ExportDone|Exported: %s|Экспортировано: %s
+ShowInFolder|Show in folder|Показать в проводнике
+ExportEmptyHint|Empty fields are not written at all. Dates are local time.|Пустые поля не записываются совсем. Даты в местном времени.
+ExportSaveMeta|Keep these metadata in the document|Сохранить эти метаданные в документе
+ExportBadDate|Date format: YYYY-MM-DD HH:MM:SS|Формат даты: ГГГГ-ММ-ДД ЧЧ:ММ:СС
+ExportNoFile|Choose where to save the file|Выберите, куда сохранить файл
+MetaTitle|Title|Название
+MetaSubject|Subject|Тема
+MetaAuthor|Author|Автор
+MetaKeywords|Keywords|Ключевые слова
+MetaDescription|Description|Описание
+MetaCategory|Category|Категория
+MetaStatus|Status|Состояние
+MetaLanguage|Language|Язык
+MetaCompany|Company (owner)|Компания (владелец)
+MetaManager|Manager|Руководитель
+MetaLastModifiedBy|Last saved by|Кем сохранён
+MetaRevision|Revision|Номер редакции
+MetaVersion|Version|Версия
+MetaTemplate|Template|Шаблон
+MetaCreated|Created|Создан
+MetaModified|Modified|Изменён
+MetaPrinted|Printed|Напечатан
+MetaApplication|Application|Приложение
+MetaAppVersion|Application version|Версия приложения
+MetaProducer|PDF producer|PDF Producer
+MetaIdentifier|Identifier|Идентификатор
+MetaSourceProps|Properties found in the source file|Свойства, найденные в исходном файле
+MetaTraces|Hidden traces in the source file (never exported)|Скрытые следы в исходном файле (в экспорт не попадают)
+MetaNone|No metadata. Nothing will be written to files.|Метаданных нет. В файлы ничего не запишется.
+MetaTakeAll|Take all from the source file|Взять всё из исходного файла
+PanelProperties|Properties|Свойства
+CloseTitle|Save changes?|Сохранить изменения?
+CloseText|The document has changes that are not written to the file. Unsaved documents stay in “Unclosed documents” for 7 days.|В документе есть изменения, не записанные в файл. Несохранённый документ 7 дней остаётся в «Незакрытых документах».
+DontSave|Don't save|Не сохранять
+LossyTitle|Some formatting will be lost|Часть оформления будет потеряна
+LossyText|This format keeps only plain text: formatting, page settings and images are lost. Save a DOCX copy instead?|Этот формат хранит только текст: оформление, параметры страниц и картинки теряются. Сохранить копию в DOCX?
+SaveDocx|Save as DOCX|Сохранить как DOCX
+SaveAnyway|Save anyway|Всё равно сохранить
+Saved|Saved: %s|Сохранено: %s
+SaveFailed|Could not save the file|Не удалось сохранить файл
+OpenFailed|Could not open the file|Не удалось открыть файл
+OpenEncrypted|The file is password protected. Scrolls does not remove protection.|Файл защищён паролем. Scrolls не снимает защиту.
+OpenUnsupported|This format opens in a later version of Scrolls|Этот формат откроется в следующей версии Scrolls
+OpenedSessionCopy|Opened the version with unsaved changes|Открыта версия с несохранёнными изменениями
+ImportSimplified|Simplified on opening:|При открытии упрощено:
+Rep_tables|tables as text with tabs|таблицы как текст с табами
+Rep_images|images skipped|картинки пропущены
+Rep_word_lists|Word lists recognised|списки Word распознаны
+Rep_footnotes|footnotes moved to the end|сноски перенесены в конец
+Rep_comments|comments removed|комментарии удалены
+Rep_revisions|tracked changes accepted|исправления приняты
+Rep_textboxes|text boxes as paragraphs|надписи как абзацы
+Rep_fields|fields as their text|поля как текст
+Rep_shapes|shapes and charts removed|фигуры и диаграммы удалены
+Rep_headers|headers and footers simplified|колонтитулы упрощены
+FilterScroll|Scrolls document|Документ Scrolls
+FilterDocx|Word document|Документ Word
+FilterMd|Markdown|Markdown
+FilterTxt|Plain text|Обычный текст
+FilterHtml|Web page|Веб-страница
+FilterPdf|PDF document|Документ PDF
+Encoding|Encoding|Кодировка
+FindPrev|Previous match|Предыдущее совпадение
+FindNext|Next match (Enter)|Следующее совпадение (Enter)
+FindCount|%d matches|Совпадений: %d
+ZoomOut|Zoom out|Уменьшить
+ZoomIn|Zoom in|Увеличить
+ImportReportClose|Hide|Скрыть
+CtxCleanSelection|Clean selection|Очистить выделение
+SpellOn|Spell checking is on|Проверка орфографии включена
+SpellOff|Spell checking is off|Проверка орфографии выключена
+SpellNoSuggestions|No suggestions|Нет вариантов
+SpellAddWord|Add to dictionary|Добавить в словарь
+SpellIgnore|Ignore|Пропустить
+TplSaveTitle|Save as template|Сохранить как шаблон
+TplSaveHint|The template keeps the whole document. Documents made from it are copies, the template itself never changes.|Шаблон хранит весь документ. Документы из него создаются копиями, сам шаблон не меняется.
+TplName|Name|Название
+TplGroup|Group|Группа
+TplNoGroup|No group|Без группы
+TplTags|Tags|Теги
+TplTagsHint|Comma separated: contract, rent|Через запятую: договор, аренда
+TplDescription|Description|Описание
+TplKeepMeta|Keep this document's metadata in the template|Сохранить в шаблоне метаданные документа
+TplSaveBtn|Save template|Сохранить шаблон
+TplNameRequired|Enter a name|Укажите название
+TplNameTaken|A template with this name is already in the group|Шаблон с таким названием уже есть в группе
+TplSaved|Template saved: %s|Шаблон сохранён: %s
+TplLibraryTitle|Templates|Шаблоны
+TplSearch|Search templates|Поиск шаблонов
+TplAll|All templates|Все шаблоны
+TplFavorites|Favourites|Избранное
+TplEmpty|No templates yet. Open a document and choose File, Save as template.|Шаблонов пока нет. Откройте документ и выберите Файл, Сохранить как шаблон.
+TplNothingFound|Nothing found|Ничего не найдено
+TplUsed|used %d|использован %d
+TplEdit|Edit template|Править шаблон
+TplDelete|Delete|Удалить
+TplDeleteConfirm|Delete for good?|Удалить насовсем?
+TplCreate|New document|Создать документ
+TplCopyTitle|%s (from template)|%s (из шаблона)
+TplEditingBanner|You are editing the template itself. Ctrl+S saves the template.|Вы правите сам шаблон. Ctrl+S сохраняет шаблон.
+TplBadge|TEMPLATE|ШАБЛОН
+SetGeneral|General|Общие
+SetTheme|Your theme|Своя тема
+SetIntegration|Windows|Интеграция с Windows
+SetData|Data|Данные
+SetSpellOn|Underline spelling mistakes|Подчёркивать ошибки
+SetUserWords|Personal dictionary: %d words|Личный словарь: %d слов
+SetClearWords|Clear dictionary|Очистить словарь
+SetWordsCleared|The personal dictionary is cleared, fully after a restart|Личный словарь очищен, полностью после перезапуска
+SetSpellHint|Right click an underlined word to see suggestions, add it to the dictionary or skip it. F7 turns checking on and off.|Щёлкните подчёркнутое слово правой кнопкой: варианты, добавить в словарь или пропустить. F7 включает и выключает проверку.
+SetThemeHint|The theme button in the editor switches between Classic (white page, Times) and this theme. Export in this theme uses its fonts and sizes.|Кнопка темы в редакторе переключает Классику (белый лист, Times) и эту тему. Экспорт в этой теме берёт её шрифты и размеры.
+SetThemeName|Name|Название
+SetPaper|Page|Лист
+SetTextColor|Text|Текст
+SetHeadingColor|Headings|Заголовки
+SetLinkColor|Links|Ссылки
+SetFont|Font|Шрифт
+SetSize|Size|Размер
+SetApplyTheme|Apply|Применить
+SetResetTheme|Back to Nordic|Вернуть Nordic
+SetBadColor|Colours are six hex digits, for example 2E3440|Цвет: шесть шестнадцатеричных цифр, например 2E3440
+SetBadSize|Size from 6 to 48 points|Размер от 6 до 48 пунктов
+SetThemeApplied|Theme applied|Тема применена
+SetIntegHint|Everything is written for your Windows account only, no administrator rights. Remove it all with one button below.|Всё записывается только для вашей учётной записи Windows, без прав администратора. Удаляется одной кнопкой ниже.
+SetStartMenu|Shortcut in the Start menu|Ярлык в меню Пуск
+SetDesktop|Shortcut on the desktop|Ярлык на рабочем столе
+SetContextMenu|"Open in Scrolls" in the right click menu|"Открыть в Scrolls" в меню правой кнопки
+SetOpenInScrolls|Open in Scrolls|Открыть в Scrolls
+SetContextHint|In Windows 11 it is under "Show more options"; Scrolls is also in "Open with".|В Windows 11 пункт в разделе "Показать дополнительные параметры"; Scrolls также есть в "Открыть с помощью".
+SetAssoc|File types|Типы файлов
+SetAssocHint|The dot marks the recommended set. PDF and HTML usually stay with the viewer and the browser.|Точкой отмечен рекомендуемый набор. PDF и HTML обычно остаются за просмотрщиком и браузером.
+SetApplyAssoc|Register types|Зарегистрировать типы
+SetRecommended|Recommended|Рекомендуемые
+SetDefaultApps|Default apps…|Приложения по умолчанию…
+SetRemoveAll|Remove all registrations|Удалить все регистрации
+SetDone|Done|Готово
+SetAssocApplied|Types registered. Scrolls is now in "Open with"; make it the default in Windows settings.|Типы зарегистрированы. Scrolls появился в "Открыть с помощью"; сделать его основным можно в параметрах Windows.
+SetRemoved|All shortcuts and registrations removed|Все ярлыки и регистрации удалены
+SetDefaultHint|Windows 10 and 11 do not let programs make themselves the default. After registering, choose Scrolls once in "Open with" with "Always", or in Default apps.|Windows 10 и 11 не позволяют программе самой стать основной. После регистрации один раз выберите Scrolls в "Открыть с помощью" с галочкой "Всегда" или в "Приложениях по умолчанию".
+SetDataFolder|Data folder|Папка данных
+SetPortable|Portable: the data folder sits next to Scrolls.exe. Copy the whole folder to move Scrolls with everything.|Портативно: папка данных лежит рядом со Scrolls.exe. Скопируйте папку целиком, чтобы перенести Scrolls со всем содержимым.
+SetNotPortable|The folder next to Scrolls.exe is read only, so data is kept in your profile.|Папка рядом со Scrolls.exe только для чтения, поэтому данные хранятся в профиле пользователя.
+SetOpenFolder|Open folder|Открыть папку
+SetDataHint|Templates, settings, the personal dictionary and the recovery session live here. Before deleting Scrolls, press "Remove all registrations" in the Windows section.|Здесь шаблоны, настройки, личный словарь и сессия восстановления. Перед удалением Scrolls нажмите "Удалить все регистрации" в разделе Windows.
+IntegMoved|Scrolls has moved. Update shortcuts and file types to the new place?|Scrolls перемещён. Обновить ярлыки и типы файлов на новое место?
+IntegUpdate|Update|Обновить
+ExportFolder|Folder|Папка
+ExportFileName|File name|Имя файла
+ExportFileNameHint|Name without extension|Имя без расширения
+ExportFileDatesHint|Explorer and file properties will show "Created" and "Modified" as above, not the moment of export.|Проводник и свойства файла покажут "Создан" и "Изменён" как выше, а не момент экспорта.
+ExportDateEmpty|not set, will not be written|не задано, не будет записано
+OriginTitle|Where it was made|Где и чем создан
+OriginNone|The file says nothing about where it was made.|В файле нет сведений о месте создания.
+OriginGpsNote|Coordinates from a photo inside the document (EXIF). Export never carries them over.|Координаты из фото внутри документа (EXIF). При экспорте они не переносятся.
+Origin_app|Program|Программа
+Origin_os|System|Система
+Origin_user|User name in paths|Имя пользователя в путях
+Origin_machine|Computer or server|Компьютер или сервер
+Origin_path|Local path|Локальный путь
+Origin_lang|Text languages|Языки текста
+Origin_ui_lang|Editor language|Язык редактора
+Origin_decimal|Number format (decimal, list)|Формат чисел (дробь, список)
+Origin_tz|Time zone|Часовой пояс
+Origin_printer|Printer|Принтер
+Origin_gps|GPS position|Координаты GPS
+Origin_camera|Camera|Камера
+Origin_photo_date|Photo taken|Снимок сделан
+Origin_fonts|Fonts of the author|Шрифты автора
+TipTable|Insert a table|Вставить таблицу
+TblInsertTitle|Insert table|Вставить таблицу
+TblSize|Table %s|Таблица %s
+TblRows|Rows|Строк
+TblCols|Columns|Столбцов
+TblInsert|Insert|Вставить
+TblRowAbove|Insert row above|Вставить строку выше
+TblRowBelow|Insert row below|Вставить строку ниже
+TblColLeft|Insert column left|Вставить столбец слева
+TblColRight|Insert column right|Вставить столбец справа
+TblDelRow|Delete row|Удалить строку
+TblDelCol|Delete column|Удалить столбец
+TblDelete|Delete table|Удалить таблицу
+CmdHeaderFooter|Headers, footers and page numbers…|Колонтитулы и номера страниц…
+HfTitle|Headers and footers|Колонтитулы
+HfIntro|Repeated at the top and bottom of every page. Double click a page margin to open this window.|Повторяются вверху и внизу каждой страницы. Это окно открывается и двойным щелчком по полю страницы.
+HfHeader|Header (top of the page)|Верхний колонтитул
+HfFooter|Footer (bottom of the page)|Нижний колонтитул
+HfHeaderPh|For example, company name or document title|Например, название компании или документа
+HfFooterPh|For example, contacts or a confidentiality note|Например, контакты или пометка о конфиденциальности
+HfPageNumbers|Page numbers|Номера страниц
+HfPnNone|None|Нет
+HfPnBottomCenter|Bottom, centered|Внизу по центру
+HfPnBottomRight|Bottom right|Внизу справа
+HfPnTopRight|Top right|Вверху справа
+HfFirstDifferent|Nothing on the first page (title page)|Не показывать на первой странице (титульный лист)
+HfAllSections|Apply to all sections (%s)|Применить ко всем разделам (%s)
+HfSection|Section %s of %s|Раздел %s из %s
+HfClear|Clear|Очистить
+HfApply|Apply|Применить
+HfTipHeader|Double click to edit the header|Двойной щелчок, чтобы изменить верхний колонтитул
+HfTipFooter|Double click to edit the footer and page numbers|Двойной щелчок, чтобы изменить нижний колонтитул и номера страниц
+HfColor|Text colour|Цвет текста
+TipImage|Insert a picture|Вставить изображение
+TipFacsimile|Facsimiles: signatures and stamps|Факсимиле: подписи и печати
+FilterImages|Pictures|Изображения
+ImageFailed|This picture could not be read|Не удалось прочитать изображение
+ImageToFloat|Make floating|Сделать плавающим
+FloatRepeat|Where it repeats|Где повторять
+FloatHere|Only here (moves with the text)|Только здесь (двигается с текстом)
+FloatThisPage|Only on this page|Только на этой странице
+FloatAll|On every page|На всех страницах
+FloatPages|On pages|На страницах
+FloatFirst|On the first page|На первой странице
+FloatLast|On the last page|На последней странице
+FloatAllButFirst|On every page except the first|На всех, кроме первой
+FloatEven|On even pages|На чётных страницах
+FloatOdd|On odd pages|На нечётных страницах
+FloatFront|In front of the text|Перед текстом
+FloatBehind|Behind the text|За текстом
+FloatFromCorner|Measure from the bottom right corner|Отсчитывать от правого нижнего угла
+FloatSize|Size in mm…|Размер в мм…
+FloatResetSize|Original size|Исходный размер
+FloatToInline|Put into the text line|Поставить в строку текста
+FloatDelete|Delete|Удалить
+FloatMore|More|Ещё
+FloatMissingPages|Pages %s are not in the document|Страниц %s нет в документе
+FloatPagesTitle|On which pages|На каких страницах
+FloatPagesHint|Numbers and ranges, for example 1, 3, 5-7. The document has %s pages.|Номера и диапазоны, например 1, 3, 5-7. В документе страниц: %s.
+FloatSizeTitle|Size|Размер
+FloatWidthMm|Width, mm|Ширина, мм
+FloatHeightMm|Height, mm|Высота, мм
+FloatKeepAspect|Keep proportions|Сохранять пропорции
+PanelFacsimile|Facsimile|Факсимиле
+FaxPanelHint|Put the caret on the signature line and press Place: the facsimile appears there, then drag it where it belongs. Right click it to repeat on every page or on chosen pages.|Поставьте курсор на строку подписи и нажмите «Поставить»: факсимиле появится там, затем перетащите его куда нужно. Правой кнопкой можно повторить на всех или на выбранных страницах.
+FaxAdd|Add|Добавить
+FaxEmpty|No facsimiles yet. Add a scan or a photo of a signature or a stamp: the white paper is removed automatically.|Факсимиле пока нет. Добавьте скан или фото подписи или печати: белый фон уберётся автоматически.
+FaxPlace|Place|Поставить
+FaxPlaceTip|At the caret, in the paragraph where it is|У курсора, в его абзаце
+FaxEdit|Rename, size, ink colour|Название, размер, цвет чернил
+FaxDelete|Delete from the library|Удалить из библиотеки
+FaxAddTitle|New facsimile|Новое факсимиле
+FaxEditTitle|Facsimile|Факсимиле
+FaxOnChequer|Transparency|Прозрачность
+FaxOnPaper|On paper|На бумаге
+FaxName|Name|Название
+FaxNamePh|For example, Director's signature|Например, подпись директора
+FaxCrop|Crop empty margins|Обрезать пустые поля
+FaxRemoveBg|Remove the white background|Убрать белый фон
+FaxThreshold|What counts as background|Что считать фоном
+FaxSoftness|Edge softness|Мягкость края
+FaxInk|Ink colour|Цвет чернил
+FaxInkAsIs|As is|Как есть
+FaxInkBlue|Blue|Синий
+FaxInkBlack|Black|Чёрный
+FaxWidth|Width when placed, mm|Ширина при вставке, мм
+FaxSave|Save|Сохранить
+FaxDefaultName|Facsimile|Факсимиле
+UnitMm|mm|мм
+FilterRtf|Rich Text (RTF)|Rich Text (RTF)
+FilterOdt|OpenDocument text (ODT)|Документ OpenDocument (ODT)
+Printed|Sent to the printer: %s pages|Отправлено на печать, страниц: %s
+PrintFailed|Could not print. Check the printer and try again|Не удалось напечатать. Проверьте принтер и попробуйте ещё раз
+PdfEncrypted|This PDF is password protected. Scrolls does not remove protection|PDF защищён паролем. Scrolls не снимает защиту
+PdfNoRender|Windows could not show the pages of this PDF; pictures can still be placed and saved|Windows не смог показать страницы этого PDF; факсимиле всё равно можно поставить и сохранить
+PdfOpened|PDF mode: place facsimiles from the panel, edit properties, save|Режим PDF: факсимиле из панели, свойства, сохранение
+PdfSigned|This PDF is signed. Changes will be appended so the original signature stays verifiable|PDF подписан. Изменения будут дописаны в конец, исходная подпись останется проверяемой
+PdfOnlyPdf|A PDF opened in PDF mode is saved as PDF|PDF в режиме PDF сохраняется только как PDF
+PdfSavedSigned|Saved %s. The signature covers the original version; viewers will show the changes after it|Сохранено: %s. Подпись относится к исходной версии, просмотрщики покажут изменения после неё
+PdfModeBadge|PDF mode|Режим PDF
+PdfModeHint|The text of a PDF is not edited: place facsimiles, change properties, save or print|Текст PDF не редактируется: ставьте факсимиле, меняйте свойства, сохраняйте или печатайте
