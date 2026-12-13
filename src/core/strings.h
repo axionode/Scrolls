@@ -495,4 +495,15 @@
     X(PdfOnlyPdf, L"A PDF opened in PDF mode is saved as PDF", L"PDF в режиме PDF сохраняется только как PDF") \
     X(PdfSavedSigned, L"Saved %s. The signature covers the original version; viewers will show the changes after it", L"Сохранено: %s. Подпись относится к исходной версии, просмотрщики покажут изменения после неё") \
     X(PdfModeBadge, L"PDF mode", L"Режим PDF") \
-    X(PdfModeHint, L"The text of a PDF is not edited: place facsimiles, change properties, save or print", L"Текст PDF не редактируется: ставьте факсимиле, меняйте свойства, сохраняйте или печатайте")
+    X(PdfModeHint, L"Here the PDF stays as it is: facsimiles, properties, print. To change the text, use Edit as document", L"Здесь PDF остаётся как есть: факсимиле, свойства, печать. Чтобы править текст, нажмите «Редактировать как документ»") \
+    X(PdfEditAsDoc, L"Edit as document", L"Редактировать как документ") \
+    X(TipPdfEditAsDoc, L"Read the text and layout of this PDF (scans too) and open it as a new editable document. The PDF itself is not changed", L"Прочитать текст и разметку этого PDF (и сканы тоже) и открыть как новый редактируемый документ. Сам PDF не меняется") \
+    X(PdfConvTitle, L"Making an editable document", L"Создаю редактируемый документ") \
+    X(PdfConvReading, L"Reading page %s", L"Читаю страницу %s") \
+    X(PdfConvOcr, L"Recognizing scanned page %s", L"Распознаю отсканированную страницу %s") \
+    X(PdfConvBuilding, L"Rebuilding paragraphs and tables", L"Собираю абзацы и таблицы") \
+    X(PdfConvDone, L"Editable copy is ready. Compare it with the original: the layout is rebuilt, not copied", L"Редактируемая копия готова. Сверьте её с оригиналом: разметка восстановлена, а не скопирована") \
+    X(PdfConvOcrUsed, L"Editable copy is ready. Scanned pages recognized by Windows: %s. Check names and numbers", L"Редактируемая копия готова. Страниц-сканов распознано: %s. Проверьте имена и числа") \
+    X(PdfConvNoOcr, L"Windows has no text recognition language, so scanned pages (%s) were kept as pictures. Add a language in Settings, Time and language", L"В Windows нет языка распознавания, поэтому страницы-сканы (%s) вставлены картинками. Язык добавляется в Параметры, Время и язык") \
+    X(PdfConvFailed, L"Could not read the text of this PDF", L"Не удалось прочитать текст этого PDF") \
+    X(PdfConvSuffix, L"editable", L"редактируемый")

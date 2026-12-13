@@ -7,6 +7,7 @@
 
 #include <map>
 #include <memory>
+#include <vector>
 
 #include "core/base.h"
 #include "ui/gfx.h"
@@ -22,6 +23,9 @@ public:
     // the page as shown, rendered for scale pixels per DIP; cached, re-rendered when the zoom changes a lot
     ID2D1Bitmap1* page(ui::Gfx& g, int index, float wDip, float hDip, float scale);
     void clear();
+    // the page drawn on white into CPU memory (premultiplied BGRA, stride w*4) for OCR or a picture; pixels per
+    // point, limited so the longer side stays within maxSide
+    bool pixels(ui::Gfx& g, int index, float wPt, float hPt, float pxPerPt, int maxSide, std::vector<uint8_t>& out, int& w, int& h);
 
 private:
     struct Impl;

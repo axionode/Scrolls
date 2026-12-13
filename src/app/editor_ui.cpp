@@ -89,6 +89,13 @@ void App::drawEditor(const Rect& area) {
         if (ib("tb-fax", Icon::Stamp, facsimileOpen, tr(S::TipFacsimile))) runCommand(CmdInsertFacsimile);
         if (ib("tb-print", Icon::FileMd, false, tip(S::CmdPrint, L"Ctrl+P", S::CmdPrint))) runCommand(CmdPrintDlg);
         divider();
+        {
+            float bw = buttonWidth(ctx, tr(S::PdfEditAsDoc));
+            Rect eb{x, cy - 15, bw, 30};
+            if (button(ctx, makeId("tb-pdf-edit"), eb, tr(S::PdfEditAsDoc), Btn::Primary)) runCommand(CmdPdfToDoc);
+            ctx.tooltip(eb, tr(S::TipPdfEditAsDoc));
+            x = eb.r() + 10;
+        }
         Rect br{x, cy - 13, g.measure(tr(S::PdfModeBadge), Font::Small) + 24, 26};
         g.fillRound(br, radiusS, purple.withAlpha(0.2f));
         g.text(tr(S::PdfModeBadge), br, Font::Small, snow1, Align::Center);

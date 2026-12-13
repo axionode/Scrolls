@@ -7,8 +7,14 @@
 
 #include "app/app.h"
 #include "core/text.h"
+#include "editor/ocr.h"
+#include "formats/image.h"
+#include "formats/pdftext.h"
 
 namespace sc {
+
+using namespace ui;
+using namespace ui::theme;
 
 namespace {
 
@@ -104,7 +110,7 @@ void App::openPdf(const std::wstring& path, const Bytes& data) {
     lib.addRecent(path);
     recentDirty_ = true;
     if (p->pdfDoc->isSigned()) showToast(tr(S::PdfSigned));
-    else showToast(tr(S::PdfOpened));
+    else showToastAction(tr(S::PdfOpened), tr(S::PdfEditAsDoc), [this] { runCommand(CmdPdfToDoc); });
 }
 
 bool App::savePdf(OpenDoc& d, const std::wstring& path, const doc::Meta& meta, bool fileDates) {
@@ -120,6 +126,160 @@ bool App::savePdf(OpenDoc& d, const std::wstring& path, const doc::Meta& meta, b
     if (out.empty() || !writeFile(path, out)) return false;
     (void)fileDates;
     return true;
+}
+
+// ---------------------------------------------------------------- PDF to an editable document (ADR-0025)
+
+namespace {
+
+struct PdfConvertDialog : Dialog {
+    std::shared_ptr<pdf::Document> pd;
+    std::shared_ptr<editor::PdfRender> render;
+    std::wstring title;
+    std::vector<pdf::PageText> pages;
+    std::vector<int> ocrQueue;
+    size_t qi = 0;
+    int stage = 0, next = 0;
+    editor::Ocr ocr;
+    bool ocrBusy = false;
+    float ocrScale = 1;
+    std::vector<uint8_t> px;
+    int pw = 0, ph = 0;
+    int ocrDone = 0, kept = 0;
+    std::wstring status;
+
+    float width() const override { return 520; }
+    float height(App&) const override { return 196; }
+
+    // the rendered page as a picture: nothing is lost when Windows cannot read it
+    void keepAsPicture(int i) {
+        if (px.empty()) return;
+        img::Rgba im;
+        im.w = pw;
+        im.h = ph;
+        im.px.resize((size_t)pw * ph * 4);
+        for (size_t k = 0; k < (size_t)pw * ph; ++k) {
+            im.px[k * 4] = px[k * 4 + 2];
+            im.px[k * 4 + 1] = px[k * 4 + 1];
+            im.px[k * 4 + 2] = px[k * 4];
+            im.px[k * 4 + 3] = 255;
+        }
+        img::limitSize(im, 1700);
+        pdf::PageImage pi;
+        pi.w = pages[(size_t)i].w;
+        pi.h = pages[(size_t)i].h;
+        pi.mime = "image/png";
+        pi.data = img::encodePng(im);
+        pi.pxW = im.w;
+        pi.pxH = im.h;
+        pages[(size_t)i].chars.clear();
+        pages[(size_t)i].images = {std::move(pi)};
+        ++kept;
+    }
+
+    void takeOcr(int i) {
+        pdf::PageText& pg = pages[(size_t)i];
+        pg.chars.clear();
+        pg.fromOcr = true;
+        for (auto& line : ocr.lines) {
+            float top = 1e9f, maxH = 0;
+            for (auto& w : line.words) { top = std::min(top, w.y); maxH = std::max(maxH, w.h); }
+            float base = (top + maxH * 0.8f) / ocrScale, size = std::max(4.0f, maxH / ocrScale * 0.95f);
+            for (auto& w : line.words) {
+                pdf::TextChar c;
+                c.x0 = w.x / ocrScale;
+                c.x1 = (w.x + w.w) / ocrScale;
+                c.y = base;
+                c.size = size;
+                c.text = textOfWide(w.text);
+                pg.chars.push_back(std::move(c));
+            }
+        }
+        ++ocrDone;
+    }
+
+    void step(App& a) {
+        ULONGLONG t0 = GetTickCount64();
+        int n = (int)pd->pages().size();
+        if (stage == 0) {
+            while (next < n && GetTickCount64() - t0 < 40) {
+                pages.push_back(pdf::extractPage(*pd, next));
+                if (pages.back().needsOcr()) ocrQueue.push_back(next);
+                ++next;
+            }
+            status = trf(S::PdfConvReading, std::to_wstring(std::min(next + 1, n)) + L" / " + std::to_wstring(n));
+            if (next >= n) stage = 1;
+            return;
+        }
+        if (stage == 1) {
+            if (qi >= ocrQueue.size()) { stage = 2; status = tr(S::PdfConvBuilding); return; }
+            int i = ocrQueue[qi];
+            status = trf(S::PdfConvOcr, std::to_wstring(i + 1));
+            if (!ocrBusy) {
+                const pdf::PageInfo& info = pd->pages()[(size_t)i];
+                float wPt = (float)info.viewW(), hPt = (float)info.viewH();
+                bool ocrOk = ocr.ready();
+                int maxSide = ocrOk ? std::min(ocr.maxDimension(), 4200) : 2200;
+                if (!render || !render->pixels(a.gfx, i, wPt, hPt, 2.8f, maxSide, px, pw, ph)) { px.clear(); ++qi; return; }
+                ocrScale = (float)pw / wPt;
+                if (ocrOk && ocr.start(px.data(), pw, ph)) { ocrBusy = true; return; }
+                keepAsPicture(i);
+                ++qi;
+                return;
+            }
+            int st = ocr.poll();
+            if (st == 0) return;
+            ocrBusy = false;
+            if (st == 1 && !ocr.lines.empty()) takeOcr(i);
+            else if (st != 1) keepAsPicture(i);
+            ++qi;
+            return;
+        }
+        if (stage == 2) {
+            fmt::ImportResult r = pdf::buildDocument(pages);
+            done = true;
+            if (!r.ok) { a.showToast(tr(S::PdfConvFailed), true); return; }
+            a.normalizeMedia(r.doc);
+            for (auto& b : r.doc.blocks) b.version = ++r.doc.verSeq;
+            OpenDoc* d = a.newDocument(std::move(r.doc), title);
+            d->format = fmt::Format::Unknown;
+            d->dirtyFile = true;
+            d->view.zoomToWidth();
+            if (kept) a.showToast(trf(S::PdfConvNoOcr, std::to_wstring(kept)));
+            else if (ocrDone) a.showToast(trf(S::PdfConvOcrUsed, std::to_wstring(ocrDone)));
+            else a.showToast(tr(S::PdfConvDone));
+        }
+    }
+
+    void draw(App& a, Ctx& c, const Rect& r) override {
+        Gfx& g = a.gfx;
+        if (!done) step(a);
+        if (done) return;
+        c.repaint = true;
+        g.text(tr(S::PdfConvTitle), {r.x + 28, r.y + 22, r.w - 56, 28}, Font::Subtitle, snow1);
+        g.text(status, {r.x + 28, r.y + 62, r.w - 56, 22}, Font::Body, snow2);
+        int n = std::max<int>(1, (int)pd->pages().size());
+        float frac = stage == 0 ? 0.5f * next / n : stage == 1 ? 0.5f + 0.5f * (float)qi / std::max<size_t>(1, ocrQueue.size()) : 1.0f;
+        Rect bar{r.x + 28, r.y + 100, r.w - 56, 6};
+        g.fillRound(bar, 3, night3);
+        g.fillRound({bar.x, bar.y, std::max(6.0f, bar.w * frac), bar.h}, 3, frost);
+        float bw = buttonWidth(c, tr(S::Cancel));
+        if (button(c, makeId("pdfconv-cancel"), {r.r() - 28 - bw, r.b() - 24 - theme::buttonH, bw, theme::buttonH}, tr(S::Cancel), Btn::Secondary))
+            done = true;
+    }
+};
+
+}  // namespace
+
+std::unique_ptr<Dialog> makePdfConvertDialog(App& a, OpenDoc& d) {
+    (void)a;
+    auto dlg = std::make_unique<PdfConvertDialog>();
+    dlg->pd = d.pdfDoc;
+    dlg->render = d.pdfRender;
+    std::wstring t = d.title;
+    if (t.size() > 4 && _wcsicmp(t.c_str() + t.size() - 4, L".pdf") == 0) t.resize(t.size() - 4);
+    dlg->title = t + L" (" + tr(S::PdfConvSuffix) + L")";
+    return dlg;
 }
 
 }  // namespace sc

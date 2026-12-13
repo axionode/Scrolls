@@ -434,6 +434,9 @@ void App::runCommand(int cmd) {
         case CmdToolListsToDash: runListsToDash(); break;
         case CmdToolProperties: propertiesOpen = !propertiesOpen; if (propertiesOpen) facsimileOpen = false; break;
         case CmdInsertImage: insertImageFromFile(); break;
+        case CmdPdfToDoc:
+            if (active() && active()->pdfMode && active()->pdfDoc) showDialog(makePdfConvertDialog(*this, *active()));
+            break;
         case CmdPrintDlg:
             if (d) {
                 OpenDoc* od = d;
@@ -526,6 +529,7 @@ std::vector<MenuItem> App::menuItems(int menu) {
             v.push_back(item(S::CmdSave, CmdSaveDoc, Icon::Download, L"Ctrl+S", hasDoc));
             v.push_back(item(S::CmdSaveAs, CmdSaveAsDoc, Icon::Download, L"Ctrl+Shift+S", hasDoc));
             v.push_back(item(S::CmdExport, CmdExportDlg, Icon::Upload, L"Ctrl+Shift+E", hasDoc));
+            if (hasDoc && active()->pdfMode) v.push_back(item(S::PdfEditAsDoc, CmdPdfToDoc, Icon::Sparkle, nullptr, true));
             v.push_back(item(S::CmdSaveTemplate, CmdSaveTemplateDlg, Icon::Book, nullptr, canEdit));
             v.push_back(item(S::CmdPrint, CmdPrintDlg, Icon::FileMd, L"Ctrl+P", hasDoc));
             v.push_back(MenuItem::sep());

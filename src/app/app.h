@@ -77,7 +77,7 @@ struct OpenDoc {
 enum Cmd : int {
     CmdNone = 0,
     CmdNewDoc = 1, CmdOpenFile, CmdFromTemplateDlg, CmdSaveDoc, CmdSaveAsDoc, CmdSaveTemplateDlg, CmdExportDlg, CmdPrintDlg,
-    CmdVersionsDlg, CmdExitApp, CmdClearRecentList, CmdCloseTab,
+    CmdVersionsDlg, CmdExitApp, CmdClearRecentList, CmdCloseTab, CmdPdfToDoc,
     CmdUndoEdit = 20, CmdRedoEdit, CmdCutSel, CmdCopySel, CmdPasteClip, CmdPastePlainClip, CmdPasteCleanClip, CmdFindDlg,
     CmdReplaceDlg, CmdSelectAllText,
     CmdInsertTable = 40, CmdInsertImage, CmdInsertFacsimile, CmdInsertSeparator, CmdInsertPageBreak, CmdInsertHeaderFooter,
@@ -222,6 +222,7 @@ std::unique_ptr<Dialog> makeFacsimileDialog(App& a, const std::wstring& path, co
 std::unique_ptr<Dialog> makeCleanupDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makeCloseDialog(App& a, int idx);
 std::unique_ptr<Dialog> makeLossyDialog(App& a, OpenDoc& d);
+std::unique_ptr<Dialog> makePdfConvertDialog(App& a, OpenDoc& d);
 std::wstring trf(S s, const std::wstring& arg);   // replaces %s / %d
 std::wstring fileNameOf(const std::wstring& p);
 const wchar_t* filterName(fmt::Format f);

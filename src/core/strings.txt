@@ -493,4 +493,15 @@ PdfSigned|This PDF is signed. Changes will be appended so the original signature
 PdfOnlyPdf|A PDF opened in PDF mode is saved as PDF|PDF в режиме PDF сохраняется только как PDF
 PdfSavedSigned|Saved %s. The signature covers the original version; viewers will show the changes after it|Сохранено: %s. Подпись относится к исходной версии, просмотрщики покажут изменения после неё
 PdfModeBadge|PDF mode|Режим PDF
-PdfModeHint|The text of a PDF is not edited: place facsimiles, change properties, save or print|Текст PDF не редактируется: ставьте факсимиле, меняйте свойства, сохраняйте или печатайте
+PdfModeHint|Here the PDF stays as it is: facsimiles, properties, print. To change the text, use Edit as document|Здесь PDF остаётся как есть: факсимиле, свойства, печать. Чтобы править текст, нажмите «Редактировать как документ»
+PdfEditAsDoc|Edit as document|Редактировать как документ
+TipPdfEditAsDoc|Read the text and layout of this PDF (scans too) and open it as a new editable document. The PDF itself is not changed|Прочитать текст и разметку этого PDF (и сканы тоже) и открыть как новый редактируемый документ. Сам PDF не меняется
+PdfConvTitle|Making an editable document|Создаю редактируемый документ
+PdfConvReading|Reading page %s|Читаю страницу %s
+PdfConvOcr|Recognizing scanned page %s|Распознаю отсканированную страницу %s
+PdfConvBuilding|Rebuilding paragraphs and tables|Собираю абзацы и таблицы
+PdfConvDone|Editable copy is ready. Compare it with the original: the layout is rebuilt, not copied|Редактируемая копия готова. Сверьте её с оригиналом: разметка восстановлена, а не скопирована
+PdfConvOcrUsed|Editable copy is ready. Scanned pages recognized by Windows: %s. Check names and numbers|Редактируемая копия готова. Страниц-сканов распознано: %s. Проверьте имена и числа
+PdfConvNoOcr|Windows has no text recognition language, so scanned pages (%s) were kept as pictures. Add a language in Settings, Time and language|В Windows нет языка распознавания, поэтому страницы-сканы (%s) вставлены картинками. Язык добавляется в Параметры, Время и язык
+PdfConvFailed|Could not read the text of this PDF|Не удалось прочитать текст этого PDF
+PdfConvSuffix|editable|редактируемый

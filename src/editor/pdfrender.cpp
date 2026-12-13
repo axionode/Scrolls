@@ -189,4 +189,47 @@ ID2D1Bitmap1* PdfRender::page(ui::Gfx& g, int index, float wDip, float hDip, flo
     return m.cache[index].bmp.Get();
 }
 
+bool PdfRender::pixels(ui::Gfx& g, int index, float wPt, float hPt, float pxPerPt, int maxSide, std::vector<uint8_t>& out, int& w, int& h) {
+    Impl& m = *impl_;
+    out.clear();
+    w = h = 0;
+    if (!m.doc || index < 0 || index >= pages_ || !g.dc()) return false;
+    // make sure the renderer and our context exist on the current device
+    if (!page(g, index, wPt / 0.75f, hPt / 0.75f, 0.25f)) return false;
+    float s = pxPerPt;
+    float longest = std::max(wPt, hPt) * s;
+    if (longest > (float)maxSide) s *= (float)maxSide / longest;
+    UINT32 pw = (UINT32)std::max(1.0f, wPt * s), ph = (UINT32)std::max(1.0f, hPt * s);
+    ComPtr<IUnknown> pg;
+    if (FAILED(m.doc->GetPage((UINT32)index, &pg)) || !pg) return false;
+    D2D1_BITMAP_PROPERTIES1 tp = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    D2D1_BITMAP_PROPERTIES1 cp = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                                                         D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    ComPtr<ID2D1Bitmap1> target, cpu;
+    if (FAILED(m.dc->CreateBitmap(D2D1::SizeU(pw, ph), nullptr, 0, &tp, &target))) return false;
+    if (FAILED(m.dc->CreateBitmap(D2D1::SizeU(pw, ph), nullptr, 0, &cp, &cpu))) return false;
+    m.dc->SetTarget(target.Get());
+    m.dc->BeginDraw();
+    m.dc->Clear(D2D1::ColorF(1, 1, 1, 1));
+    PDF_RENDER_PARAMS_X prm{};
+    prm.SourceRect = D2D1::RectF(0, 0, 0, 0);
+    prm.DestinationWidth = pw;
+    prm.DestinationHeight = ph;
+    prm.BackgroundColor = D2D1::ColorF(1, 1, 1, 1);
+    prm.IgnoreHighContrast = TRUE;
+    HRESULT hr = m.renderer->RenderPageToDeviceContext(pg.Get(), m.dc.Get(), &prm);
+    HRESULT he = m.dc->EndDraw();
+    m.dc->SetTarget(nullptr);
+    if (FAILED(hr) || FAILED(he)) return false;
+    if (FAILED(cpu->CopyFromBitmap(nullptr, target.Get(), nullptr))) return false;
+    D2D1_MAPPED_RECT mr{};
+    if (FAILED(cpu->Map(D2D1_MAP_OPTIONS_READ, &mr))) return false;
+    out.resize((size_t)pw * ph * 4);
+    for (UINT32 y = 0; y < ph; ++y) memcpy(out.data() + (size_t)y * pw * 4, mr.bits + (size_t)y * mr.pitch, (size_t)pw * 4);
+    cpu->Unmap();
+    w = (int)pw;
+    h = (int)ph;
+    return true;
+}
+
 }  // namespace sc::editor
