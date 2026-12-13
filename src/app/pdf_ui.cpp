@@ -181,10 +181,26 @@ struct PdfConvertDialog : Dialog {
         pdf::PageText& pg = pages[(size_t)i];
         pg.chars.clear();
         pg.fromOcr = true;
+        // word boxes are as tall as the letters in them: a line of small letters only ("принять и оплатить") comes out
+        // lower than its neighbours. Lines close to the usual height take the usual size, so the text keeps one size.
+        std::vector<float> heights;
+        for (auto& line : ocr.lines) {
+            float h = 0;
+            for (auto& w : line.words) h = std::max(h, w.h);
+            if (h > 0) heights.push_back(h);
+        }
+        float usual = 0;
+        if (!heights.empty()) {
+            std::vector<float> s = heights;
+            std::nth_element(s.begin(), s.begin() + (long)(s.size() * 3 / 4), s.end());
+            usual = s[s.size() * 3 / 4];
+        }
         for (auto& line : ocr.lines) {
             float top = 1e9f, maxH = 0;
             for (auto& w : line.words) { top = std::min(top, w.y); maxH = std::max(maxH, w.h); }
-            float base = (top + maxH * 0.8f) / ocrScale, size = std::max(4.0f, maxH / ocrScale * 0.95f);
+            float base = (top + maxH * 0.8f) / ocrScale;
+            if (usual > 0 && maxH >= usual * 0.55f && maxH < usual * 1.2f) maxH = usual;
+            float size = std::max(4.0f, maxH / ocrScale * 0.95f);
             for (auto& w : line.words) {
                 pdf::TextChar c;
                 c.x0 = w.x / ocrScale;
