@@ -243,6 +243,10 @@ struct FacsimileDialog : Dialog {
     int ink = 0;   // 0 as is, 1 blue, 2 black
     bool onPaper = false;
     int lastHash = -1;
+    // millimetres per pixel of `original`, from the file's DPI; 0 when the file has none. The suggested width follows
+    // the cropped picture: a signature cut out of an A4 scan must not get the width of the whole sheet (210 mm).
+    double mmPerPx = 0;
+    bool widthTyped = false;
 
     FacsimileDialog(App& a, const std::wstring& path, const std::string& id) : editId(id) {
         Bytes data;
@@ -264,15 +268,14 @@ struct FacsimileDialog : Dialog {
             if (dot != std::wstring::npos) name = name.substr(0, dot);
         }
         if (!editor::decodeImage(data, original)) { failed = true; return; }
+        int rawW = original.w;
         img::limitSize(original, 1600);
         // a scan without transparency gets its white paper removed by default; a clean PNG keeps its alpha
         if (id.empty()) removeBg = !img::hasTransparency(original);
         img::Info info;
-        if (img::probe(data, info) && info.dpiX > 30 && id.empty()) {
-            wchar_t b[32];
-            swprintf(b, 32, L"%.0f", original.w / info.dpiX * 25.4);
-            widthMm = b;
-        }
+        if (img::probe(data, info) && info.dpiX > 30 && id.empty() && original.w > 0)
+            mmPerPx = 25.4 / info.dpiX * rawW / original.w;   // limitSize may have scaled the picture down
+        widthTyped = !id.empty();   // a saved facsimile keeps its width
     }
     float width() const override { return 760; }
     float height(App&) const override { return 560; }
@@ -283,6 +286,13 @@ struct FacsimileDialog : Dialog {
         if (crop) img::autoCrop(processed, 2);
         if (ink == 1) img::recolor(processed, 0x1F3BA8);
         else if (ink == 2) img::recolor(processed, 0x111111);
+        if (mmPerPx > 0 && !widthTyped && processed.w > 0) {
+            double mm = processed.w * mmPerPx;
+            // wider than 120 mm is a whole page, not a signature or a stamp: keep the usual 40 mm then
+            wchar_t b[32];
+            swprintf(b, 32, L"%.0f", mm > 120 ? 40.0 : std::max(5.0, mm));
+            widthMm = b;
+        }
         dirty = true;
     }
 
@@ -363,7 +373,7 @@ struct FacsimileDialog : Dialog {
         FieldOpts fo;
         fo.digitsOnly = true;
         fo.maxLen = 3;
-        textField(c, makeId("fx-w"), {L, y + 20, 80, 30}, widthMm, L"40", fo);
+        if (textField(c, makeId("fx-w"), {L, y + 20, 80, 30}, widthMm, L"40", fo).changed) widthTyped = true;
         double wmm = std::clamp(_wtof(widthMm.c_str()), 5.0, 250.0);
         double hmm = processed.empty() ? 0 : wmm * processed.h / std::max(1, processed.w);
         wchar_t hb[64];
