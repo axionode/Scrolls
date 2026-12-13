@@ -135,6 +135,10 @@ def build_app(base_units):
     print("linking Scrolls.exe")
     if not run(cmd):
         return False
+    # the same link once more with a .pdb of public symbols, never shipped: tools/crash_symbols.py turns the
+    # "Scrolls.exe+0x..." lines of crash.log into function names with it
+    syms = OUT / "Scrolls.syms.exe"
+    run([str(syms) if c == str(exe) else c for c in cmd if c != "-s"] + ["-g"])
     chk = OUT / "check_imports.exe"
     if not chk.exists() or chk.stat().st_mtime < (ROOT / "tools/check_imports.cpp").stat().st_mtime:
         if not run(ZIG + ["c++"] + TARGET + ["-std=c++20", "-O2", str(ROOT / "tools/check_imports.cpp"), "-o", str(chk)]):
@@ -148,10 +152,20 @@ def build_app(base_units):
         old = ROOT / "build" / "old"
         old.mkdir(parents=True, exist_ok=True)
         shutil.copy2(target, old / "Scrolls.last.exe")
+        cur = ROOT / "build" / "syms" / "dist"
+        if cur.exists():
+            prev = ROOT / "build" / "syms" / "last"
+            shutil.rmtree(prev, ignore_errors=True)
+            shutil.copytree(cur, prev)
     try:
         shutil.copy2(exe, target)
     except PermissionError:
         print("dist/Scrolls.exe is in use (close Scrolls); the new build is in build/zig/Scrolls.exe"); return False
+    if syms.exists() and syms.with_suffix(".pdb").exists():
+        cur = ROOT / "build" / "syms" / "dist"   # the symbols of the exe now in dist/
+        cur.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(syms, cur / syms.name)
+        shutil.copy2(syms.with_suffix(".pdb"), cur / syms.with_suffix(".pdb").name)
     print(f"Done: dist/Scrolls.exe ({target.stat().st_size // 1024} KB)")
     return True
 
