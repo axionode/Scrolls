@@ -365,6 +365,8 @@ static std::string formatNumber(double v, std::string code, char decimal) {
     return prefix + body + suffix;
 }
 
+std::string formatWith(double v, const std::string& code, char decimal) { return formatNumber(v, code, decimal); }
+
 std::string display(const Workbook& wb, const Cell& c, char decimal) {
     switch (c.type) {
         case VType::Empty: return "";
@@ -1298,8 +1300,8 @@ Bytes writeCsv(const Workbook& wb, int sheet) {
             const Cell* cell = sh.at(r, c);
             if (!cell) continue;
             std::string v;
-            if (!cell->formula.empty()) v = "=" + cell->formula;
-            else if (cell->type == VType::Num) {
+            // a formula goes out as its result, as Excel does: CSV readers do not share one formula language
+            if (cell->type == VType::Num) {
                 const Style& st = cell->style < wb.styles.size() ? wb.styles[cell->style] : wb.styles[0];
                 std::string code = st.fmtCode.empty() ? builtinCode(st.numFmt) : st.fmtCode;
                 if (!code.empty() && isDateCode(code)) v = display(wb, *cell, dec);

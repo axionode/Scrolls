@@ -66,6 +66,7 @@ public:
     void flush();                                                // waits until the writer is idle
     // pictures live in their own table: written once when they first appear, not with every snapshot
     void saveMedia(const std::string& id, const doc::Document& d);
+    void replaceMedia(const std::string& id, uint64_t mediaId, const doc::Media& m);   // always written (spreadsheet blobs)
     uint64_t seqOf(const std::string& id);
 
 private:

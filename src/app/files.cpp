@@ -75,6 +75,8 @@ const wchar_t* filterName(fmt::Format f) {
         case fmt::Format::Pdf: return tr(S::FilterPdf);
         case fmt::Format::Rtf: return tr(S::FilterRtf);
         case fmt::Format::Odt: return tr(S::FilterOdt);
+        case fmt::Format::Xlsx: return tr(S::FilterXlsx);
+        case fmt::Format::Csv: return tr(S::FilterCsv);
         default: return tr(S::OpenFilterAll);
     }
 }
@@ -89,6 +91,8 @@ const wchar_t* extOf(fmt::Format f) {
         case fmt::Format::Pdf: return L"pdf";
         case fmt::Format::Odt: return L"odt";
         case fmt::Format::Rtf: return L"rtf";
+        case fmt::Format::Xlsx: return L"xlsx";
+        case fmt::Format::Csv: return L"csv";
         default: return L"";
     }
 }
@@ -161,6 +165,8 @@ void App::openOne(const std::wstring& path) {
         case fmt::Format::Odt: r = fmt::importOdt(data); break;
         case fmt::Format::Doc: r = fmt::importDoc(data); break;
         case fmt::Format::Pdf: openPdf(path, data); return;
+        case fmt::Format::Xlsx:
+        case fmt::Format::Csv: openSheet(path, data, f); return;
         default: showToast(tr(S::OpenUnsupported), true); return;
     }
     normalizeMedia(r.doc);
@@ -187,7 +193,7 @@ std::vector<std::wstring> App::pickOpen() {
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return out;
     std::wstring docs = tr(S::OpenFilterDocs), all = tr(S::OpenFilterAll);
     COMDLG_FILTERSPEC spec[] = {
-        {docs.c_str(), L"*.docx;*.dotx;*.docm;*.doc;*.odt;*.ott;*.rtf;*.md;*.markdown;*.txt;*.text;*.log;*.html;*.htm;*.pdf;*.scroll"},
+        {docs.c_str(), L"*.docx;*.dotx;*.docm;*.doc;*.odt;*.ott;*.rtf;*.md;*.markdown;*.txt;*.text;*.log;*.html;*.htm;*.pdf;*.scroll;*.xlsx;*.xlsm;*.csv;*.tsv"},
         {all.c_str(), L"*.*"}};
     d->SetFileTypes(2, spec);
     DWORD opts = 0;
@@ -342,6 +348,7 @@ bool App::exportTo(OpenDoc& d, fmt::Format f, const std::wstring& path, const fm
 bool App::saveDoc(OpenDoc& d, bool saveAs) {
     // editing a template: Ctrl+S writes the template, never a file (ADR-0011)
     if (!d.templateId.empty() && !saveAs) return saveTemplateDoc(d);
+    if (d.book) return saveSheet(d, saveAs, false);   // spreadsheet mode (ADR-0026)
     if (d.pdfMode) {
         // Ctrl+S writes the PDF back in place (atomic replace); Save As picks a new name
         std::wstring path = d.path;

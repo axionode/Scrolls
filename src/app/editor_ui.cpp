@@ -53,6 +53,7 @@ void App::drawEditor(const Rect& area) {
     OpenDoc* dp = active();
     if (!dp) return;
     OpenDoc& d = *dp;
+    if (d.book && d.sheetUi) { drawSheet(area, d); return; }   // spreadsheet mode (ADR-0026)
     editor::DocView& v = d.view;
     Gfx& g = gfx;
     const float tbH = 44, sbH = 28;

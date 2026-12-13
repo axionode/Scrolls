@@ -73,12 +73,15 @@ StartNoRecent|No recent files yet. Files you open will appear here.|Недавн
 StartDrop|You can also drop a file onto this window.|Файл можно просто перетащить в это окно.
 StartWhat|What Scrolls does|Что умеет Scrolls
 HintNew|Create an empty document|Создать пустой документ
-HintOpen|DOCX, DOC, ODT, RTF, MD, TXT, HTML or PDF|DOCX, DOC, ODT, RTF, MD, TXT, HTML или PDF
+HintOpen|DOCX, DOC, ODT, RTF, MD, TXT, HTML, PDF, XLSX or CSV|DOCX, DOC, ODT, RTF, MD, TXT, HTML, PDF, XLSX или CSV
+HintNewSheet|An empty table|Пустая таблица
 HintTemplate|Start from a saved template|Начать с сохранённого шаблона
 FeatClean|Clean to plain text, or clean and keep formatting|Очистка до текста или с сохранением оформления
 FeatLists|Bullets and numbering to short dashes|Маркеры и нумерация в короткие тире
 FeatExport|Export with full control of metadata and dates|Экспорт с полным контролем метаданных и дат
 FeatTemplates|Templates with groups and tags|Шаблоны с группами и тегами
+FeatPdfEdit|Any PDF, scans too, becomes an editable document|Любой PDF, даже скан, превращается в редактируемый документ
+FeatSheets|Excel and CSV tables: formulas, sheets, column widths|Таблицы Excel и CSV: формулы, листы, ширина столбцов
 FeatFacsimile|Facsimile on any page, also on ready PDFs|Факсимиле на любых страницах, в том числе в готовых PDF
 FeatRecovery|Every keystroke is protected from crashes|Каждое нажатие защищено от сбоев
 NotYet|Not available yet: this part of Scrolls is in development (see ADR/FEATURES.md).|Пока недоступно: эта часть Scrolls в разработке (см. ADR/FEATURES.md).
@@ -505,3 +508,68 @@ PdfConvOcrUsed|Editable copy is ready. Scanned pages recognized by Windows: %s. 
 PdfConvNoOcr|Windows has no text recognition language, so scanned pages (%s) were kept as pictures. Add a language in Settings, Time and language|В Windows нет языка распознавания, поэтому страницы-сканы (%s) вставлены картинками. Язык добавляется в Параметры, Время и язык
 PdfConvFailed|Could not read the text of this PDF|Не удалось прочитать текст этого PDF
 PdfConvSuffix|editable|редактируемый
+SheetNew|New spreadsheet|Новая таблица
+SheetName|Sheet|Лист
+SheetUntitled|Spreadsheet|Таблица
+SheetRowsCols|Rows and columns|Строки и столбцы
+SheetInsRowAbove|Insert row above|Вставить строку выше
+SheetInsRowBelow|Insert row below|Вставить строку ниже
+SheetInsColLeft|Insert column left|Вставить столбец слева
+SheetInsColRight|Insert column right|Вставить столбец справа
+SheetDelRows|Delete rows|Удалить строки
+SheetDelCols|Delete columns|Удалить столбцы
+SheetClear|Clear contents|Очистить содержимое
+SheetMerge|Merge cells|Объединить ячейки
+SheetUnmerge|Unmerge cells|Разъединить ячейки
+SheetWrap|Wrap text|Перенос текста
+SheetFreeze|Freeze rows and columns above and left of the cell|Закрепить строки и столбцы выше и левее ячейки
+SheetUnfreeze|Unfreeze|Снять закрепление
+SheetAutoFit|Fit column width to contents|Ширина столбца по содержимому
+SheetAdd|Add sheet|Добавить лист
+SheetRename|Rename sheet|Переименовать лист
+SheetDelete|Delete sheet|Удалить лист
+SheetFill|Fill colour|Цвет заливки
+SheetNoFill|No fill|Без заливки
+SheetFmt|Number format|Формат чисел
+SheetFmtGeneral|General|Общий
+SheetFmtNumber|Number 1,234.56|Число 1 234,56
+SheetFmtInt|Whole number 1,235|Целое 1 235
+SheetFmtPercent|Percent 12.50%|Процент 12,50%
+SheetFmtDate|Date 13.12.2026|Дата 13.12.2026
+SheetFmtText|Text|Текст
+SheetAlignLeft|Align left|По левому краю
+SheetAlignCenter|Center|По центру
+SheetAlignRight|Align right|По правому краю
+SheetSum|Sum|Сумма
+SheetAvg|Average|Среднее
+SheetCount|Count|Количество
+SheetLostTitle|Part of this file will not be kept|Часть файла не сохранится
+SheetLostText|This file has %s. Scrolls shows and edits the cells, but does not keep these objects when it writes the file. Save a copy and the original stays intact.|В этом файле есть: %s. Scrolls показывает и правит ячейки, но при записи эти объекты не сохранит. Сохраните копию, и оригинал останется целым.
+SheetLostBadge|Some objects will not be saved|Часть объектов не сохранится
+SheetSaveCopy|Save a copy|Сохранить копию
+SheetOverwrite|Overwrite|Перезаписать
+SheetLostCharts|charts|диаграммы
+SheetLostMacros|macros|макросы
+SheetLostPivots|pivot tables|сводные таблицы
+SheetLostPictures|pictures|картинки
+SheetLostCond|conditional formatting|условное форматирование
+SheetLostValid|data validation|проверка данных
+SheetLostComments|comments|примечания
+SheetCsvTitle|CSV keeps values only|CSV хранит только значения
+SheetCsvText|A CSV file keeps the values of the current sheet only: formulas become their results, and formatting, column widths, merged cells and other sheets are not kept.|CSV сохраняет только значения текущего листа: формулы превратятся в их результаты, а оформление, ширина столбцов, объединения и другие листы не сохранятся.
+SheetSaveCsv|Save as CSV|Сохранить в CSV
+SheetSaveXlsx|Save as XLSX|Сохранить в XLSX
+SheetOldXls|This is an old Excel 97-2003 file (.xls). Open it in Excel or LibreOffice and save it as .xlsx|Это старый файл Excel 97-2003 (.xls). Откройте его в Excel или LibreOffice и сохраните как .xlsx
+SheetTooLarge|This spreadsheet is too large for Scrolls (over 3 million cells)|Таблица слишком большая для Scrolls (больше 3 миллионов ячеек)
+SheetBadge|Spreadsheet|Таблица
+FilterXlsx|Excel workbook|Книга Excel
+FilterCsv|CSV, values with separators|CSV, значения через разделитель
+SheetNoPrint|Printing spreadsheets is not supported yet. Save as XLSX and print from Excel|Печать таблиц пока не поддерживается. Сохраните в XLSX и распечатайте из Excel
+SheetPasteTooBig|Too much to paste at once|Слишком большой объём для вставки
+TipSheetFormula|Type a value, or a formula that starts with =. Enter saves, Esc cancels|Значение или формула, начиная с =. Enter сохраняет, Esc отменяет
+TipSheetRowsCols|Insert or delete rows and columns|Вставить или удалить строки и столбцы
+TipSheetMerge|Merge the selected cells into one|Объединить выделенные ячейки в одну
+TipSheetWrap|Wrap long text inside the cell|Переносить длинный текст внутри ячейки
+TipSheetFill|Fill colour of the selected cells|Цвет заливки выделенных ячеек
+TipSheetFmt|How numbers and dates are shown|Как показываются числа и даты
+SheetHint|Double-click a cell or start typing to edit; drag header borders to resize|Двойной щелчок или ввод текста начинает правку; границы заголовков тянутся мышью

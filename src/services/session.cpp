@@ -313,6 +313,13 @@ uint64_t Session::seqOf(const std::string& id) {
     return it == seq_.end() ? 0 : it->second;
 }
 
+void Session::replaceMedia(const std::string& id, uint64_t mid, const doc::Media& m) {
+    flush();
+    Stmt q = db_.prep("INSERT OR REPLACE INTO media(doc_id,media_id,mime,w,h,data) VALUES(?,?,?,?,?,?)");
+    q.bind(1, id).bind(2, (i64)mid).bind(3, m.mime).bind(4, (i64)m.pxW).bind(5, (i64)m.pxH).bindBlob(6, m.data.data(), m.data.size());
+    if (q.run()) mediaSaved_[id].insert(mid);
+}
+
 void Session::saveMedia(const std::string& id, const doc::Document& d) {
     auto& saved = mediaSaved_[id];
     if (saved.size() >= d.media.size()) {

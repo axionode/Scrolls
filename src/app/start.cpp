@@ -40,11 +40,13 @@ void App::drawStart(const Rect& area) {
     struct Action { S label; S hint; Icon icon; const wchar_t* keys; int cmd; Color color; bool enabled; };
     Action acts[] = {
         {S::CmdNew, S::HintNew, Icon::Plus, L"Ctrl+N", CmdNewDoc, frost, true},
+        {S::SheetNew, S::HintNewSheet, Icon::Grid, L"", CmdNewSheet, green, true},
         {S::CmdOpen, S::HintOpen, Icon::Folder, L"Ctrl+O", CmdOpenFile, blue, true},
         {S::CmdFromTemplate, S::HintTemplate, Icon::Book, L"Ctrl+Alt+N", CmdFromTemplateDlg, purple, true},
     };
-    float gap = 16, cw = (col.w - 2 * gap) / 3, ch = 90;
-    for (int i = 0; i < 3; ++i) {
+    const int nActs = (int)(sizeof(acts) / sizeof(acts[0]));
+    float gap = 16, cw = (col.w - (nActs - 1) * gap) / nActs, ch = 90;
+    for (int i = 0; i < nActs; ++i) {
         Rect cr{col.x + i * (cw + gap), y, cw, ch};
         card(ctx, cr);
         if (hoverArea(ctx, makeId("start-act", (Id)i + 1), cr, radiusM, night3)) runCommand(acts[i].cmd);
@@ -131,7 +133,8 @@ void App::drawStart(const Rect& area) {
     sectionLabel(ctx, {rightX, y, rightW, 18}, tr(S::StartWhat));
     struct Feat { S text; Icon icon; Color color; };
     Feat feats[] = {
-        {S::FeatClean, Icon::Sparkle, frost}, {S::FeatLists, Icon::List, blue}, {S::FeatExport, Icon::Upload, green},
+        {S::FeatClean, Icon::Sparkle, frost}, {S::FeatPdfEdit, Icon::FileMd, blue}, {S::FeatSheets, Icon::Grid, green},
+        {S::FeatLists, Icon::List, blue}, {S::FeatExport, Icon::Upload, green},
         {S::FeatTemplates, Icon::Book, purple}, {S::FeatFacsimile, Icon::Feather, orange}, {S::FeatRecovery, Icon::Shield, yellow},
     };
     float fy = y + 26;

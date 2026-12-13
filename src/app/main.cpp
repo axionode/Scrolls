@@ -196,7 +196,9 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_MOUSELEAVE:
-            if (g_app) { g_app->ctx.in.mx = g_app->ctx.in.my = -1e5f; InvalidateRect(h, nullptr, FALSE); }
+            // while the button is held the window has the capture and keeps getting positions: a drag past the edge
+            // of the window must not lose them
+            if (g_app && !g_app->ctx.in.down) { g_app->ctx.in.mx = g_app->ctx.in.my = -1e5f; InvalidateRect(h, nullptr, FALSE); }
             return 0;
         case WM_LBUTTONDOWN:
         case WM_LBUTTONDBLCLK:

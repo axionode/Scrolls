@@ -125,6 +125,7 @@ bool App::init(HWND h) {
 
 void App::shutdown() {
     for (auto& d : docs_) {
+        if (d->book && d->dirtyFile) sheetToSession(*d);
         session.snapshot(d->id, d->doc, infoOf(*d));
     }
     session.markCleanShutdown();
@@ -159,6 +160,16 @@ void App::tickSession(bool force) {
     double t = now();
     for (auto& d : docs_) {
         if (!d->snapshotPending) continue;
+        if (d->book) {
+            // a spreadsheet is written as a whole, so only after a pause in the typing
+            if (force || t - d->lastChange > 1.5) {
+                if (d->dirtyFile) sheetToSession(*d);
+                session.snapshot(d->id, d->doc, infoOf(*d));
+                d->snapshotPending = false;
+                d->lastSnapshot = t;
+            }
+            continue;
+        }
         // ADR-0017: after a pause of 0.3 s, and at least once a second while typing
         if (force || t - d->lastChange > 0.3 || t - d->lastSnapshot > 1.0) {
             session.snapshot(d->id, d->doc, infoOf(*d));
@@ -270,6 +281,10 @@ void App::restoreSessionDoc(const std::string& id) {
     od->dirtyFile = info.dirtyFile;
     od->templateId = info.templateId;
     loadSourceInfo(*od);
+    if ((od->format == fmt::Format::Xlsx || od->format == fmt::Format::Csv) && !restoreSheet(*od)) {
+        showToast(std::wstring(tr(S::FileMissing)) + L": " + fileNameOf(od->path), true);
+        return;
+    }
     if (od->format == fmt::Format::Pdf && !od->pdfMode) { showToast(std::wstring(tr(S::FileMissing)) + L": " + fileNameOf(od->path), true); return; }
     OpenDoc* p = od.get();
     docs_.push_back(std::move(od));
@@ -293,7 +308,7 @@ void App::activate(int idx) {
 void App::closeTab(int idx, bool force) {
     if (idx < 0 || idx >= (int)docs_.size()) return;
     OpenDoc& d = *docs_[(size_t)idx];
-    bool empty = d.doc.blocks.size() == 1 && d.doc.blocks[0].text.empty();
+    bool empty = !d.book && d.doc.blocks.size() == 1 && d.doc.blocks[0].text.empty();
     if (d.dirtyFile && !force && !empty) { showDialog(makeCloseDialog(*this, idx)); return; }
     if (d.dirtyFile && !empty) {
         session.snapshot(d.id, d.doc, infoOf(d));
@@ -370,12 +385,14 @@ void App::runCommand(int cmd) {
         if (i >= 0 && i < (int)recent_.size()) openFiles({recent_[(size_t)i].path});
         return;
     }
+    if (d && d->book && d->sheetUi && sheetCommand(*d, cmd)) return;   // spreadsheet mode (ADR-0026)
     if (cmd >= CmdStyleBase && cmd < CmdStyleBase + (int)doc::StyleId::Count) {
         if (d) d->view.setStyle((doc::StyleId)(cmd - CmdStyleBase));
         return;
     }
     switch (cmd) {
         case CmdNewDoc: newDocument(doc::Document{}, tr(S::Untitled)); break;
+        case CmdNewSheet: newSheet(); break;
         case CmdOpenFile: later([this] { openFiles(pickOpen()); }); break;
         case CmdSaveDoc: if (d) later([this, d] { saveDoc(*d, false); }); break;
         case CmdSaveAsDoc: if (d) later([this, d] { saveDoc(*d, true); }); break;
@@ -509,10 +526,12 @@ void App::runCommand(int cmd) {
 std::vector<MenuItem> App::menuItems(int menu) {
     std::vector<MenuItem> v;
     bool hasDoc = active() != nullptr;
-    bool canEdit = hasDoc && !active()->pdfMode;   // PDF mode: only facsimiles, properties, save and print
+    bool isSheet = hasDoc && active()->book;
+    bool canEdit = hasDoc && !active()->pdfMode && !isSheet;   // PDF mode: only facsimiles, properties, save and print
     switch (menu) {
         case 0: {
             v.push_back(item(S::CmdNew, CmdNewDoc, Icon::Plus, L"Ctrl+N"));
+            v.push_back(item(S::SheetNew, CmdNewSheet, Icon::Grid, nullptr));
             v.push_back(item(S::CmdOpen, CmdOpenFile, Icon::Folder, L"Ctrl+O"));
             v.push_back(item(S::CmdFromTemplate, CmdFromTemplateDlg, Icon::Book, L"Ctrl+Alt+N"));
             MenuItem rec = item(S::CmdRecent, CmdNone, Icon::Clock, nullptr, !recent_.empty());
@@ -528,10 +547,10 @@ std::vector<MenuItem> App::menuItems(int menu) {
             v.push_back(MenuItem::sep());
             v.push_back(item(S::CmdSave, CmdSaveDoc, Icon::Download, L"Ctrl+S", hasDoc));
             v.push_back(item(S::CmdSaveAs, CmdSaveAsDoc, Icon::Download, L"Ctrl+Shift+S", hasDoc));
-            v.push_back(item(S::CmdExport, CmdExportDlg, Icon::Upload, L"Ctrl+Shift+E", hasDoc));
+            v.push_back(item(S::CmdExport, CmdExportDlg, Icon::Upload, L"Ctrl+Shift+E", hasDoc && !isSheet));
             if (hasDoc && active()->pdfMode) v.push_back(item(S::PdfEditAsDoc, CmdPdfToDoc, Icon::Sparkle, nullptr, true));
             v.push_back(item(S::CmdSaveTemplate, CmdSaveTemplateDlg, Icon::Book, nullptr, canEdit));
-            v.push_back(item(S::CmdPrint, CmdPrintDlg, Icon::FileMd, L"Ctrl+P", hasDoc));
+            v.push_back(item(S::CmdPrint, CmdPrintDlg, Icon::FileMd, L"Ctrl+P", hasDoc && !isSheet));
             v.push_back(MenuItem::sep());
             v.push_back(item(S::TabClose, CmdCloseTab, Icon::Close, L"Ctrl+W", hasDoc));
             v.push_back(item(S::CmdExit, CmdExitApp, Icon::Close, L"Alt+F4"));
@@ -541,13 +560,13 @@ std::vector<MenuItem> App::menuItems(int menu) {
             v.push_back(item(S::Undo, CmdUndoEdit, Icon::Return, L"Ctrl+Z", hasDoc));
             v.push_back(item(S::CmdRedo, CmdRedoEdit, Icon::Repeat, L"Ctrl+Y", hasDoc));
             v.push_back(MenuItem::sep());
-            v.push_back(item(S::CmdCut, CmdCutSel, Icon::None, L"Ctrl+X", canEdit));
+            v.push_back(item(S::CmdCut, CmdCutSel, Icon::None, L"Ctrl+X", canEdit || isSheet));
             v.push_back(item(S::CmdCopy, CmdCopySel, Icon::Copy, L"Ctrl+C", hasDoc));
-            v.push_back(item(S::CmdPaste, CmdPasteClip, Icon::None, L"Ctrl+V", canEdit));
+            v.push_back(item(S::CmdPaste, CmdPasteClip, Icon::None, L"Ctrl+V", canEdit || isSheet));
             v.push_back(item(S::CmdPastePlain, CmdPastePlainClip, Icon::None, L"Ctrl+Shift+V", canEdit));
             v.push_back(item(S::CmdPasteClean, CmdPasteCleanClip, Icon::Sparkle, nullptr, canEdit));
             v.push_back(MenuItem::sep());
-            v.push_back(item(S::CmdFind, CmdFindDlg, Icon::Search, L"Ctrl+F", hasDoc));
+            v.push_back(item(S::CmdFind, CmdFindDlg, Icon::Search, L"Ctrl+F", hasDoc && !isSheet));
             v.push_back(item(S::CmdReplace, CmdReplaceDlg, Icon::Search, L"Ctrl+H", canEdit));
             v.push_back(item(S::CmdSelectAll, CmdSelectAllText, Icon::None, L"Ctrl+A", hasDoc));
             break;
@@ -560,10 +579,10 @@ std::vector<MenuItem> App::menuItems(int menu) {
             v.push_back(item(S::CmdFacsimile, CmdInsertFacsimile, Icon::Stamp, nullptr, hasDoc));
             break;
         case 3: {
-            v.push_back(item(S::CmdBold, CmdFmtBold, Icon::None, L"Ctrl+B", canEdit));
-            v.push_back(item(S::CmdItalic, CmdFmtItalic, Icon::None, L"Ctrl+I", canEdit));
-            v.push_back(item(S::CmdUnderline, CmdFmtUnderline, Icon::None, L"Ctrl+U", canEdit));
-            v.push_back(item(S::CmdStrike, CmdFmtStrike, Icon::None, L"Ctrl+Shift+5", canEdit));
+            v.push_back(item(S::CmdBold, CmdFmtBold, Icon::None, L"Ctrl+B", canEdit || isSheet));
+            v.push_back(item(S::CmdItalic, CmdFmtItalic, Icon::None, L"Ctrl+I", canEdit || isSheet));
+            v.push_back(item(S::CmdUnderline, CmdFmtUnderline, Icon::None, L"Ctrl+U", canEdit || isSheet));
+            v.push_back(item(S::CmdStrike, CmdFmtStrike, Icon::None, L"Ctrl+Shift+5", canEdit || isSheet));
             v.push_back(MenuItem::sep());
             MenuItem st = item(S::TipStyle, CmdNone, Icon::None, nullptr, canEdit);
             st.text = tr(S::StyleNormal) + std::wstring(L"…");

@@ -15,6 +15,7 @@
 #include "editor/pdfrender.h"
 #include "formats/pdfdoc.h"
 #include "formats/formats.h"
+#include "formats/sheet.h"
 #include "services/library.h"
 #include "services/session.h"
 #include "ui/ui.h"
@@ -72,12 +73,15 @@ struct OpenDoc {
     Bytes pdfBytes;
     std::shared_ptr<pdf::Document> pdfDoc;
     std::shared_ptr<editor::PdfRender> pdfRender;
+    // spreadsheet mode (ADR-0026): the book and the state of its grid
+    std::shared_ptr<sheet::Workbook> book;
+    std::shared_ptr<struct SheetState> sheetUi;
 };
 
 enum Cmd : int {
     CmdNone = 0,
     CmdNewDoc = 1, CmdOpenFile, CmdFromTemplateDlg, CmdSaveDoc, CmdSaveAsDoc, CmdSaveTemplateDlg, CmdExportDlg, CmdPrintDlg,
-    CmdVersionsDlg, CmdExitApp, CmdClearRecentList, CmdCloseTab, CmdPdfToDoc,
+    CmdVersionsDlg, CmdExitApp, CmdClearRecentList, CmdCloseTab, CmdPdfToDoc, CmdNewSheet,
     CmdUndoEdit = 20, CmdRedoEdit, CmdCutSel, CmdCopySel, CmdPasteClip, CmdPastePlainClip, CmdPasteCleanClip, CmdFindDlg,
     CmdReplaceDlg, CmdSelectAllText,
     CmdInsertTable = 40, CmdInsertImage, CmdInsertFacsimile, CmdInsertSeparator, CmdInsertPageBreak, CmdInsertHeaderFooter,
@@ -169,6 +173,17 @@ public:
     void openPdf(const std::wstring& path, const Bytes& data);   // PDF mode (ADR-0024)
     bool setupPdfMode(OpenDoc& d, const Bytes& data, bool buildPages);
     bool savePdf(OpenDoc& d, const std::wstring& path, const doc::Meta& meta, bool fileDates);
+    // spreadsheets (ADR-0026)
+    void newSheet();
+    void openSheet(const std::wstring& path, const Bytes& data, fmt::Format f);
+    bool restoreSheet(OpenDoc& d);
+    bool saveSheet(OpenDoc& d, bool saveAs, bool confirmed);
+    std::wstring pickSheetSave(const std::wstring& defName, fmt::Format& f);
+    void drawSheet(const Rect& area, OpenDoc& d);
+    bool sheetCommand(OpenDoc& d, int cmd);
+    void sheetCommandRun(OpenDoc& d, int cmd);
+    void sheetToSession(OpenDoc& d);
+    bool recentDirtyFlag() const { return recentDirty_; }
 
     // spelling context menu state (ADR-0015)
     Text spellWord_;
@@ -223,6 +238,8 @@ std::unique_ptr<Dialog> makeCleanupDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makeCloseDialog(App& a, int idx);
 std::unique_ptr<Dialog> makeLossyDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makePdfConvertDialog(App& a, OpenDoc& d);
+std::unique_ptr<Dialog> makeSheetLostDialog(App& a, OpenDoc& d, const std::wstring& list);
+std::unique_ptr<Dialog> makeSheetCsvDialog(App& a, OpenDoc& d, const std::wstring& path);
 std::wstring trf(S s, const std::wstring& arg);   // replaces %s / %d
 std::wstring fileNameOf(const std::wstring& p);
 const wchar_t* filterName(fmt::Format f);

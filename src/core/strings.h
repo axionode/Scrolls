@@ -75,12 +75,15 @@
     X(StartDrop, L"You can also drop a file onto this window.", L"Файл можно просто перетащить в это окно.") \
     X(StartWhat, L"What Scrolls does", L"Что умеет Scrolls") \
     X(HintNew, L"Create an empty document", L"Создать пустой документ") \
-    X(HintOpen, L"DOCX, DOC, ODT, RTF, MD, TXT, HTML or PDF", L"DOCX, DOC, ODT, RTF, MD, TXT, HTML или PDF") \
+    X(HintOpen, L"DOCX, DOC, ODT, RTF, MD, TXT, HTML, PDF, XLSX or CSV", L"DOCX, DOC, ODT, RTF, MD, TXT, HTML, PDF, XLSX или CSV") \
+    X(HintNewSheet, L"An empty table", L"Пустая таблица") \
     X(HintTemplate, L"Start from a saved template", L"Начать с сохранённого шаблона") \
     X(FeatClean, L"Clean to plain text, or clean and keep formatting", L"Очистка до текста или с сохранением оформления") \
     X(FeatLists, L"Bullets and numbering to short dashes", L"Маркеры и нумерация в короткие тире") \
     X(FeatExport, L"Export with full control of metadata and dates", L"Экспорт с полным контролем метаданных и дат") \
     X(FeatTemplates, L"Templates with groups and tags", L"Шаблоны с группами и тегами") \
+    X(FeatPdfEdit, L"Any PDF, scans too, becomes an editable document", L"Любой PDF, даже скан, превращается в редактируемый документ") \
+    X(FeatSheets, L"Excel and CSV tables: formulas, sheets, column widths", L"Таблицы Excel и CSV: формулы, листы, ширина столбцов") \
     X(FeatFacsimile, L"Facsimile on any page, also on ready PDFs", L"Факсимиле на любых страницах, в том числе в готовых PDF") \
     X(FeatRecovery, L"Every keystroke is protected from crashes", L"Каждое нажатие защищено от сбоев") \
     X(NotYet, L"Not available yet: this part of Scrolls is in development (see ADR/FEATURES.md).", L"Пока недоступно: эта часть Scrolls в разработке (см. ADR/FEATURES.md).") \
@@ -506,4 +509,69 @@
     X(PdfConvOcrUsed, L"Editable copy is ready. Scanned pages recognized by Windows: %s. Check names and numbers", L"Редактируемая копия готова. Страниц-сканов распознано: %s. Проверьте имена и числа") \
     X(PdfConvNoOcr, L"Windows has no text recognition language, so scanned pages (%s) were kept as pictures. Add a language in Settings, Time and language", L"В Windows нет языка распознавания, поэтому страницы-сканы (%s) вставлены картинками. Язык добавляется в Параметры, Время и язык") \
     X(PdfConvFailed, L"Could not read the text of this PDF", L"Не удалось прочитать текст этого PDF") \
-    X(PdfConvSuffix, L"editable", L"редактируемый")
+    X(PdfConvSuffix, L"editable", L"редактируемый") \
+    X(SheetNew, L"New spreadsheet", L"Новая таблица") \
+    X(SheetName, L"Sheet", L"Лист") \
+    X(SheetUntitled, L"Spreadsheet", L"Таблица") \
+    X(SheetRowsCols, L"Rows and columns", L"Строки и столбцы") \
+    X(SheetInsRowAbove, L"Insert row above", L"Вставить строку выше") \
+    X(SheetInsRowBelow, L"Insert row below", L"Вставить строку ниже") \
+    X(SheetInsColLeft, L"Insert column left", L"Вставить столбец слева") \
+    X(SheetInsColRight, L"Insert column right", L"Вставить столбец справа") \
+    X(SheetDelRows, L"Delete rows", L"Удалить строки") \
+    X(SheetDelCols, L"Delete columns", L"Удалить столбцы") \
+    X(SheetClear, L"Clear contents", L"Очистить содержимое") \
+    X(SheetMerge, L"Merge cells", L"Объединить ячейки") \
+    X(SheetUnmerge, L"Unmerge cells", L"Разъединить ячейки") \
+    X(SheetWrap, L"Wrap text", L"Перенос текста") \
+    X(SheetFreeze, L"Freeze rows and columns above and left of the cell", L"Закрепить строки и столбцы выше и левее ячейки") \
+    X(SheetUnfreeze, L"Unfreeze", L"Снять закрепление") \
+    X(SheetAutoFit, L"Fit column width to contents", L"Ширина столбца по содержимому") \
+    X(SheetAdd, L"Add sheet", L"Добавить лист") \
+    X(SheetRename, L"Rename sheet", L"Переименовать лист") \
+    X(SheetDelete, L"Delete sheet", L"Удалить лист") \
+    X(SheetFill, L"Fill colour", L"Цвет заливки") \
+    X(SheetNoFill, L"No fill", L"Без заливки") \
+    X(SheetFmt, L"Number format", L"Формат чисел") \
+    X(SheetFmtGeneral, L"General", L"Общий") \
+    X(SheetFmtNumber, L"Number 1,234.56", L"Число 1 234,56") \
+    X(SheetFmtInt, L"Whole number 1,235", L"Целое 1 235") \
+    X(SheetFmtPercent, L"Percent 12.50%", L"Процент 12,50%") \
+    X(SheetFmtDate, L"Date 13.12.2026", L"Дата 13.12.2026") \
+    X(SheetFmtText, L"Text", L"Текст") \
+    X(SheetAlignLeft, L"Align left", L"По левому краю") \
+    X(SheetAlignCenter, L"Center", L"По центру") \
+    X(SheetAlignRight, L"Align right", L"По правому краю") \
+    X(SheetSum, L"Sum", L"Сумма") \
+    X(SheetAvg, L"Average", L"Среднее") \
+    X(SheetCount, L"Count", L"Количество") \
+    X(SheetLostTitle, L"Part of this file will not be kept", L"Часть файла не сохранится") \
+    X(SheetLostText, L"This file has %s. Scrolls shows and edits the cells, but does not keep these objects when it writes the file. Save a copy and the original stays intact.", L"В этом файле есть: %s. Scrolls показывает и правит ячейки, но при записи эти объекты не сохранит. Сохраните копию, и оригинал останется целым.") \
+    X(SheetLostBadge, L"Some objects will not be saved", L"Часть объектов не сохранится") \
+    X(SheetSaveCopy, L"Save a copy", L"Сохранить копию") \
+    X(SheetOverwrite, L"Overwrite", L"Перезаписать") \
+    X(SheetLostCharts, L"charts", L"диаграммы") \
+    X(SheetLostMacros, L"macros", L"макросы") \
+    X(SheetLostPivots, L"pivot tables", L"сводные таблицы") \
+    X(SheetLostPictures, L"pictures", L"картинки") \
+    X(SheetLostCond, L"conditional formatting", L"условное форматирование") \
+    X(SheetLostValid, L"data validation", L"проверка данных") \
+    X(SheetLostComments, L"comments", L"примечания") \
+    X(SheetCsvTitle, L"CSV keeps values only", L"CSV хранит только значения") \
+    X(SheetCsvText, L"A CSV file keeps the values of the current sheet only: formulas become their results, and formatting, column widths, merged cells and other sheets are not kept.", L"CSV сохраняет только значения текущего листа: формулы превратятся в их результаты, а оформление, ширина столбцов, объединения и другие листы не сохранятся.") \
+    X(SheetSaveCsv, L"Save as CSV", L"Сохранить в CSV") \
+    X(SheetSaveXlsx, L"Save as XLSX", L"Сохранить в XLSX") \
+    X(SheetOldXls, L"This is an old Excel 97-2003 file (.xls). Open it in Excel or LibreOffice and save it as .xlsx", L"Это старый файл Excel 97-2003 (.xls). Откройте его в Excel или LibreOffice и сохраните как .xlsx") \
+    X(SheetTooLarge, L"This spreadsheet is too large for Scrolls (over 3 million cells)", L"Таблица слишком большая для Scrolls (больше 3 миллионов ячеек)") \
+    X(SheetBadge, L"Spreadsheet", L"Таблица") \
+    X(FilterXlsx, L"Excel workbook", L"Книга Excel") \
+    X(FilterCsv, L"CSV, values with separators", L"CSV, значения через разделитель") \
+    X(SheetNoPrint, L"Printing spreadsheets is not supported yet. Save as XLSX and print from Excel", L"Печать таблиц пока не поддерживается. Сохраните в XLSX и распечатайте из Excel") \
+    X(SheetPasteTooBig, L"Too much to paste at once", L"Слишком большой объём для вставки") \
+    X(TipSheetFormula, L"Type a value, or a formula that starts with =. Enter saves, Esc cancels", L"Значение или формула, начиная с =. Enter сохраняет, Esc отменяет") \
+    X(TipSheetRowsCols, L"Insert or delete rows and columns", L"Вставить или удалить строки и столбцы") \
+    X(TipSheetMerge, L"Merge the selected cells into one", L"Объединить выделенные ячейки в одну") \
+    X(TipSheetWrap, L"Wrap long text inside the cell", L"Переносить длинный текст внутри ячейки") \
+    X(TipSheetFill, L"Fill colour of the selected cells", L"Цвет заливки выделенных ячеек") \
+    X(TipSheetFmt, L"How numbers and dates are shown", L"Как показываются числа и даты") \
+    X(SheetHint, L"Double-click a cell or start typing to edit; drag header borders to resize", L"Двойной щелчок или ввод текста начинает правку; границы заголовков тянутся мышью")

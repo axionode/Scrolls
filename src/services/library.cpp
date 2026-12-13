@@ -38,7 +38,9 @@ std::string formatOfPath(const std::wstring& path) {
     if (e == L"odt" || e == L"ott") return "odt";
     if (e == L"md" || e == L"markdown") return "md";
     if (e == L"htm" || e == L"html") return "html";
-    if (e == L"rtf" || e == L"doc" || e == L"pdf" || e == L"scroll") return toUtf8(e);
+    if (e == L"rtf" || e == L"doc" || e == L"pdf" || e == L"scroll" || e == L"xlsx" || e == L"csv") return toUtf8(e);
+    if (e == L"xlsm") return "xlsx";
+    if (e == L"tsv") return "csv";
     return "txt";
 }
 

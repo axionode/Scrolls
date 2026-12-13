@@ -114,6 +114,7 @@ int parseInput(const std::string& utf8, Cell& out, bool decimalComma);
 std::string display(const Workbook& wb, const Cell& c, char decimal = '.');
 std::string editText(const Workbook& wb, const Cell& c, char decimal = '.');   // what the formula bar shows
 std::string numberText(double v, char decimal = '.');                            // General format
+std::string formatWith(double v, const std::string& code, char decimal = '.');   // a number format code, e.g. "#,##0.00"
 double dateSerial(int y, int m, int d);
 void serialToDate(double serial, int& y, int& m, int& d, int& hh, int& mm, int& ss);
 
