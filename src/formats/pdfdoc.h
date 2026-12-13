@@ -46,6 +46,7 @@ struct PageInfo {
     uint32_t num = 0, gen = 0;   // object of the page dictionary
     double box[4] = {0, 0, 612, 792};   // visible area (CropBox, else MediaBox), points
     int rotate = 0;              // 0, 90, 180, 270 clockwise
+    Obj resources;               // inherited resources (fonts, images), resolved one level
     double viewW() const { return (rotate % 180) ? box[3] - box[1] : box[2] - box[0]; }   // points, as shown
     double viewH() const { return (rotate % 180) ? box[2] - box[0] : box[3] - box[1]; }
 };
@@ -67,6 +68,11 @@ public:
     // every property found: Info keys (decoded), "xmp" when an XMP packet is there, producer etc.
     const std::map<std::string, std::string>& info() const { return info_; }
     std::vector<std::string> traces() const;
+    // For reading page contents (pdftext.cpp): an object behind a reference, the page dictionary, decoded stream data.
+    // imageFilter (optional): the image codec left encoded (DCTDecode, JPXDecode...), empty when fully decoded.
+    Obj get(const Obj& o) { return resolve(o); }
+    Obj page(int index) { return index >= 0 && index < (int)pages_.size() ? object(pages_[(size_t)index].num) : Obj{}; }
+    bool streamData(const Obj& s, std::string& out, std::string* imageFilter = nullptr);
     // Clean rebuild (default) or an appended update (keeps a signature verifiable for the original revision).
     // meta: only filled fields are written; pictures come from media (PNG or JPEG).
     Bytes save(const std::vector<Stamp>& stamps, const doc::Meta& meta, const std::map<uint64_t, doc::Media>& media, bool incremental);
@@ -84,6 +90,7 @@ private:
     int updates_ = 0;
     uint64_t lastXref_ = 0;
     std::string idFirst_;
+    std::string str_;            // the file as a string for the parser (one copy, not one per object)
 
     bool readXref(uint64_t off, int depth);
     bool scanObjects();

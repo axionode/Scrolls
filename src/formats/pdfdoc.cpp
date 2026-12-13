@@ -282,27 +282,145 @@ bool unpredict(std::string& data, int predictor, int columns, int colors = 1, in
     return true;
 }
 
-bool decodeStream(const Obj& s, std::string& out) {
+bool asciiHex(const std::string& in, std::string& out) {
+    out.clear();
+    int hi = -1;
+    for (char c : in) {
+        if (c == '>') break;
+        int v = isdigit((unsigned char)c) ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : -1;
+        if (v < 0) continue;
+        if (hi < 0) hi = v; else { out += (char)(hi * 16 + v); hi = -1; }
+    }
+    if (hi >= 0) out += (char)(hi * 16);
+    return true;
+}
+
+bool ascii85(const std::string& in, std::string& out) {
+    out.clear();
+    uint32_t tuple = 0;
+    int n = 0;
+    size_t p = 0;
+    if (in.compare(0, 2, "<~") == 0) p = 2;
+    for (; p < in.size(); ++p) {
+        char c = in[p];
+        if (c == '~') break;
+        if (isWs((unsigned char)c)) continue;
+        if (c == 'z' && n == 0) { out.append(4, '\0'); continue; }
+        if (c < '!' || c > 'u') return false;
+        tuple = tuple * 85 + (uint32_t)(c - '!');
+        if (++n == 5) {
+            for (int k = 3; k >= 0; --k) out += (char)((tuple >> (k * 8)) & 0xFF);
+            tuple = 0;
+            n = 0;
+        }
+    }
+    if (n > 1) {
+        for (int k = n; k < 5; ++k) tuple = tuple * 85 + 84;
+        for (int k = 0; k < n - 1; ++k) out += (char)((tuple >> ((3 - k) * 8)) & 0xFF);
+    }
+    return true;
+}
+
+bool lzw(const std::string& in, std::string& out, bool early) {
+    out.clear();
+    std::vector<std::string> table;
+    auto reset = [&] {
+        table.clear();
+        for (int k = 0; k < 256; ++k) table.emplace_back(1, (char)k);
+        table.emplace_back();
+        table.emplace_back();
+    };
+    reset();
+    int bits = 9;
+    uint32_t buf = 0;
+    int have = 0;
+    std::string prev;
+    bool first = true;
+    size_t p = 0;
+    while (true) {
+        while (have < bits && p < in.size()) { buf = (buf << 8) | (unsigned char)in[p++]; have += 8; }
+        if (have < bits) break;
+        uint32_t code = (buf >> (have - bits)) & ((1u << bits) - 1);
+        have -= bits;
+        if (code == 256) { reset(); bits = 9; first = true; prev.clear(); continue; }
+        if (code == 257) break;
+        std::string entry;
+        if (code < table.size() && code != 256 && code != 257) entry = table[code];
+        else if (code == table.size() && !first) entry = prev + prev[0];
+        else return !out.empty();
+        out += entry;
+        if (!first && table.size() < 4096) table.push_back(prev + entry[0]);
+        prev = entry;
+        first = false;
+        size_t limit = table.size() + (early ? 1 : 0);
+        bits = limit >= 2048 ? 12 : limit >= 1024 ? 11 : limit >= 512 ? 10 : 9;
+        if (out.size() > (256u << 20)) return false;
+    }
+    return true;
+}
+
+bool runLength(const std::string& in, std::string& out) {
+    out.clear();
+    for (size_t p = 0; p < in.size();) {
+        int len = (unsigned char)in[p++];
+        if (len == 128) break;
+        if (len < 128) {
+            size_t n = std::min((size_t)len + 1, in.size() - p);
+            out.append(in, p, n);
+            p += n;
+        } else if (p < in.size()) {
+            out.append((size_t)(257 - len), in[p++]);
+        }
+    }
+    return true;
+}
+
+// Every filter up to the first image codec (DCT, JPX, CCITT, JBIG2), which is left encoded and named in image.
+bool decodeStreamEx(const Obj& s, std::string& out, std::string* image) {
     out = s.data;
+    if (image) image->clear();
     const Obj* f = s.get("Filter");
     std::vector<std::string> filters;
     if (f && f->t == Obj::Name) filters.push_back(f->s);
     else if (f && f->t == Obj::Arr) for (auto& x : f->a) if (x.t == Obj::Name) filters.push_back(x.s);
     const Obj* dp = s.get("DecodeParms");
+    if (!dp) dp = s.get("DP");
     for (size_t k = 0; k < filters.size(); ++k) {
-        if (filters[k] != "FlateDecode" && filters[k] != "Fl") return false;
-        std::string tmp;
-        if (!inflate(out, tmp)) return false;
-        out = std::move(tmp);
+        const std::string& fl = filters[k];
         const Obj* parms = dp && dp->t == Obj::Arr ? (k < dp->a.size() ? &dp->a[k] : nullptr) : dp;
+        std::string tmp;
+        if (fl == "FlateDecode" || fl == "Fl") {
+            if (!inflate(out, tmp)) return false;
+        } else if (fl == "LZWDecode" || fl == "LZW") {
+            const Obj* ec = parms && parms->isDict() ? parms->get("EarlyChange") : nullptr;
+            if (!lzw(out, tmp, !ec || ec->i != 0)) return false;
+        } else if (fl == "ASCIIHexDecode" || fl == "AHx") {
+            asciiHex(out, tmp);
+        } else if (fl == "ASCII85Decode" || fl == "A85") {
+            if (!ascii85(out, tmp)) return false;
+        } else if (fl == "RunLengthDecode" || fl == "RL") {
+            runLength(out, tmp);
+        } else if (fl == "Crypt") {
+            continue;
+        } else {
+            if (!image) return false;
+            *image = fl == "DCT" ? "DCTDecode" : fl;
+            return true;
+        }
+        out = std::move(tmp);
         if (parms && parms->isDict()) {
             const Obj* pr = parms->get("Predictor");
             const Obj* co = parms->get("Columns");
-            if (pr && pr->t == Obj::Int && pr->i >= 10) unpredict(out, (int)pr->i, co ? (int)co->i : 1);
+            const Obj* cl = parms->get("Colors");
+            const Obj* bp = parms->get("BitsPerComponent");
+            if (pr && pr->t == Obj::Int && pr->i >= 10)
+                unpredict(out, (int)pr->i, co ? (int)co->number() : 1, cl ? (int)cl->number() : 1, bp ? (int)bp->number() : 8);
         }
     }
     return true;
 }
+
+bool decodeStream(const Obj& s, std::string& out) { return decodeStreamEx(s, out, nullptr); }
 
 }  // namespace
 
@@ -364,7 +482,9 @@ static std::string strOf(const Bytes& b) { return std::string(b.begin(), b.end()
 bool Document::load(const Bytes& data, std::string& error) {
     bytes_ = data;
     data_ = &bytes_;
-    std::string s = strOf(bytes_);
+    str_ = strOf(bytes_);
+    cache_.clear();
+    const std::string& s = str_;
     if (s.compare(0, 5, "%PDF-") != 0 && s.find("%PDF-") > 1024) { error = "corrupt"; return false; }
     size_t sx = s.rfind("startxref");
     bool ok = false;
@@ -406,7 +526,7 @@ bool Document::load(const Bytes& data, std::string& error) {
 
 bool Document::readXref(uint64_t off, int depth) {
     if (depth > 64 || off >= bytes_.size()) return false;
-    std::string s = strOf(bytes_);
+    const std::string& s = str_;
     Parser p(s, (size_t)off);
     Obj trailer;
     if (p.keyword("xref")) {
@@ -493,7 +613,7 @@ bool Document::readXref(uint64_t off, int depth) {
 
 bool Document::scanObjects() {
     // damaged cross-reference: find "n g obj" headers in the file
-    std::string s = strOf(bytes_);
+    const std::string& s = str_;
     size_t p = 0;
     while ((p = s.find(" obj", p)) != std::string::npos) {
         size_t e = p;
@@ -536,7 +656,7 @@ const Obj& Document::object(uint32_t num) {
     if (it == xref_.end()) return null;
     Obj o;
     if (it->second.type == 1) {
-        std::string s = strOf(bytes_);
+        const std::string& s = str_;
         Parser p(s, (size_t)it->second.off);
         p.token();
         p.token();
@@ -590,6 +710,11 @@ const Obj& Document::object(uint32_t num) {
     return cache_.emplace(num, std::move(o)).first->second;
 }
 
+bool Document::streamData(const Obj& s, std::string& out, std::string* imageFilter) {
+    if (s.t != Obj::Stream) return false;
+    return decodeStreamEx(s, out, imageFilter);
+}
+
 Obj Document::resolve(const Obj& o) {
     if (o.t != Obj::Ref) return o;
     Obj cur = object(o.num);
@@ -621,6 +746,7 @@ void Document::collectPages(const Obj& node, Obj resources, const Obj* media, co
         return;
     }
     PageInfo pi;
+    pi.resources = resolve(resources);
     Obj box = crop ? resolve(*crop) : (media ? resolve(*media) : Obj{});
     if (box.t == Obj::Arr && box.a.size() == 4) {
         double v[4];
