@@ -20,12 +20,14 @@ const char* formatKey(Format f) {
         case Format::Txt: return "txt";
         case Format::Html: return "html";
         case Format::Scroll: return "scroll";
+        case Format::Xlsx: return "xlsx";
+        case Format::Csv: return "csv";
         default: return "";
     }
 }
 
 Format formatFromKey(const std::string& k) {
-    for (Format f : {Format::Docx, Format::Doc, Format::Odt, Format::Rtf, Format::Pdf, Format::Markdown, Format::Txt, Format::Html, Format::Scroll})
+    for (Format f : {Format::Docx, Format::Doc, Format::Odt, Format::Rtf, Format::Pdf, Format::Markdown, Format::Txt, Format::Html, Format::Scroll, Format::Xlsx, Format::Csv})
         if (k == formatKey(f)) return f;
     return Format::Unknown;
 }
@@ -38,11 +40,16 @@ Format sniff(const Bytes& d, const std::string& ext) {
             if (mime.rfind("application/vnd.oasis.opendocument.text", 0) == 0) return Format::Odt;
             if (mime.rfind("application/x-scrolls", 0) == 0) return Format::Scroll;
         }
+        if (zipHas(d, "xl/workbook.xml")) return Format::Xlsx;
         if (zipHas(d, "[Content_Types].xml")) return Format::Docx;
         return Format::Unknown;
     }
     if (starts("{\\rtf")) return Format::Rtf;
-    if (d.size() >= 8 && d[0] == 0xD0 && d[1] == 0xCF && d[2] == 0x11 && d[3] == 0xE0) return Format::Doc;
+    if (d.size() >= 8 && d[0] == 0xD0 && d[1] == 0xCF && d[2] == 0x11 && d[3] == 0xE0) {
+        // a password-protected XLSX is an OLE file too; old XLS is not supported
+        if (ext == "xlsx" || ext == "xlsm" || ext == "xls") return Format::Xlsx;
+        return Format::Doc;
+    }
     if (starts("%PDF-")) return Format::Pdf;
     // HTML: look at the first non-space bytes
     size_t i = 0;
@@ -53,6 +60,7 @@ Format sniff(const Bytes& d, const std::string& ext) {
     if (head.rfind("<!doctype html", 0) == 0 || head.rfind("<html", 0) == 0) return Format::Html;
     if (ext == "htm" || ext == "html") return Format::Html;
     if (ext == "md" || ext == "markdown") return Format::Markdown;
+    if (ext == "csv" || ext == "tsv") return Format::Csv;
     return Format::Txt;
 }
 

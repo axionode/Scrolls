@@ -10,7 +10,7 @@
 
 namespace sc::fmt {
 
-enum class Format { Unknown = 0, Docx, Doc, Odt, Rtf, Pdf, Markdown, Txt, Html, Scroll };
+enum class Format { Unknown = 0, Docx, Doc, Odt, Rtf, Pdf, Markdown, Txt, Html, Scroll, Xlsx, Csv };
 const char* formatKey(Format f);            // "docx", "md"...
 Format formatFromKey(const std::string& k);
 Format sniff(const Bytes& data, const std::string& extLower);   // by content, extension as a hint
