@@ -14,8 +14,8 @@ OUT = ROOT / "build" / "zig"
 OBJ = OUT / "obj"
 ZIG = [sys.executable, "-m", "ziglang"]
 TARGET = ["-target", "x86_64-windows-gnu"]
-DEFS = ["-DUNICODE", "-D_UNICODE", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-D_WIN32_WINNT=0x0A00", "-DWINVER=0x0A00"]
-INC = ["-I" + str(ROOT / p) for p in ("src", "third_party/miniz", "third_party/pugixml", "third_party/md4c",
+DEFS = ["-DUNICODE", "-D_UNICODE", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-D_WIN32_WINNT=0x0a00", "-DWINVER=0x0a00"]
+INC = ["-I" + str(ROOT / "src")] + ["-idirafter" + str(ROOT / p) for p in ("third_party/miniz", "third_party/pugixml", "third_party/md4c",
                                       "third_party/hunspell", "third_party/sqlite3mc")] + ["-I" + str(OUT / "assets")]
 SQLITE = ["-DSQLITE_THREADSAFE=2", "-DSQLITE_DQS=0", "-DSQLITE_DEFAULT_FOREIGN_KEYS=1", "-DSQLITE_OMIT_LOAD_EXTENSION",
           "-DSQLITE_OMIT_DEPRECATED", "-DSQLITE_OMIT_SHARED_CACHE", "-DSQLITE_ENABLE_FTS5", "-DSQLITE_TEMP_STORE=3",
@@ -24,10 +24,10 @@ COMMON = TARGET + ["-O2", "-municode", "-DHUNSPELL_STATIC", "-DPUGIXML_NO_EXCEPT
 CXX = ["-std=c++20"]
 STRICT = ["-fno-exceptions", "-fno-rtti"]
 WARN = ["-Wall", "-Wextra", "-Wno-unused-parameter", "-Wno-missing-field-initializers", "-Wno-unknown-pragmas",
-        "-Wno-cast-function-type-mismatch", "-Wno-unused-private-field", "-Wno-c99-designator"]
+        "-Wno-cast-function-type-mismatch", "-Wno-unused-private-field", "-Wno-c99-designator", "-Wno-character-conversion", "-Wno-missing-braces", "-Wno-unused-const-variable", "-Wno-nullability-completeness"]
 QUIET = ["-w"]
 LIBS = ["d2d1", "dwrite", "d3d11", "dxgi", "dwmapi", "uxtheme", "shcore", "imm32", "ole32", "oleaut32", "shell32",
-        "shlwapi", "comdlg32", "windowscodecs", "user32", "gdi32", "uuid", "prntvpt", "advapi32", "propsys", "runtimeobject"]
+        "shlwapi", "comdlg32", "windowscodecs", "user32", "gdi32", "uuid", "prntvpt", "advapi32", "propsys"]
 
 
 def rel(p):
@@ -119,11 +119,21 @@ def build_app(base_units):
         return False
     exe = OUT / "Scrolls.exe"
     objs = [str(obj_of(s)) for s, _ in units]
-    rcs = [str(ROOT / "src/resources/scrolls.rc"), str(OUT / "assets/assets.rc")]
-    cmd = ZIG + ["c++"] + TARGET + ["-municode", "-mwindows", "-Wl,--subsystem,windows", "-s"] + objs + rcs + \
+    # resources: Zig's rc compiler wants paths relative to the script's folder
+    adir = OUT / "assets"
+    rel = (adir / "assets.rc").read_text(encoding="utf-8").replace(adir.as_posix() + "/", "")
+    (adir / "assets_rel.rc").write_text(rel, encoding="utf-8")
+    resources = []
+    for rc, cwd in ((ROOT / "src/resources/scrolls.rc", ROOT / "src/resources"), (adir / "assets_rel.rc", adir)):
+        res = OUT / (rc.stem + ".res")
+        if not res.exists() or res.stat().st_mtime < max(f.stat().st_mtime for f in cwd.iterdir() if f.is_file()):
+            if not run(ZIG + ["rc", "/fo", str(res), rc.name], cwd=str(cwd)):
+                print(f"resource compile FAILED: {rc.name}"); return False
+        resources.append(str(res))
+    cmd = ZIG + ["c++"] + TARGET + ["-municode", "-mwindows", "-Wl,--subsystem,windows", "-s"] + objs + resources + \
         ["-o", str(exe)] + ["-l" + l for l in LIBS]
     print("linking Scrolls.exe")
-    if not run(cmd, cwd=str(ROOT / "src/resources")):
+    if not run(cmd):
         return False
     chk = OUT / "check_imports.exe"
     if not chk.exists() or chk.stat().st_mtime < (ROOT / "tools/check_imports.cpp").stat().st_mtime:
@@ -153,7 +163,7 @@ def build_tests(base_units, core):
         return False
     exe = OUT / "scrolls_tests.exe"
     objs = [str(obj_of(s)) for s, _ in base_units + tests]
-    if not run(ZIG + ["c++"] + TARGET + objs + ["-o", str(exe)]):
+    if not run(ZIG + ["c++"] + TARGET + ["-municode", "-Wl,--subsystem,console"] + objs + ["-o", str(exe)]):
         return False
     return run([str(exe)], cwd=str(OUT))
 
