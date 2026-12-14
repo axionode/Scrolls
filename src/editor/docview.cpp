@@ -787,7 +787,7 @@ void DocView::redo() {
 
 void DocView::typeText(const Text& t) {
     if (t.empty()) return;
-    apply(editInsertText(*doc_, sel, t, hasPending ? &pending : nullptr));
+    apply(editInsertText(*doc_, sel, t, hasPending ? &pending : nullptr, &profile_));
 }
 
 void DocView::copy() {
@@ -801,7 +801,7 @@ void DocView::copy() {
 void DocView::cut() {
     if (sel.empty()) return;
     copy();
-    apply(editDelete(*doc_, sel, -1, false));
+    apply(editDelete(*doc_, sel, -1, false, &profile_));
 }
 
 void DocView::pasteBlocks(std::vector<Block> blocks, const std::map<uint64_t, Media>* media) {
@@ -858,7 +858,7 @@ void DocView::pasteBlocks(std::vector<Block> blocks, const std::map<uint64_t, Me
             b.cell.table = it->second;
         }
     }
-    apply(editPaste(*doc_, sel, std::move(blocks)));
+    apply(editPaste(*doc_, sel, std::move(blocks), &profile_));
 }
 
 void DocView::paste(bool plain) {
@@ -888,7 +888,7 @@ void DocView::paste(bool plain) {
     if (!t.empty()) {
         // plain paste takes the format at the caret
         CharFmt f = caretFormat();
-        apply(editInsertText(*doc_, sel, textOfWide(t), &f));
+        apply(editInsertText(*doc_, sel, textOfWide(t), &f, &profile_));
     }
 }
 
@@ -1039,7 +1039,7 @@ void DocView::indent(int delta) {
     }));
 }
 
-void DocView::insertBlock(BlockKind k) { apply(editInsertBlock(*doc_, sel, k)); }
+void DocView::insertBlock(BlockKind k) { apply(editInsertBlock(*doc_, sel, k, &profile_)); }
 
 void DocView::moveCaret(Pos p, bool extend) {
     p = clampPos(*doc_, p);
@@ -1248,15 +1248,15 @@ void DocView::handleKeys(ui::Ctx& c) {
                 }
                 break;
             }
-            case VK_BACK: apply(editDelete(*doc_, sel, -1, ctrl)); break;
+            case VK_BACK: apply(editDelete(*doc_, sel, -1, ctrl, &profile_)); break;
             case VK_DELETE:
                 if (shift && !sel.empty()) cut();
-                else apply(editDelete(*doc_, sel, 1, ctrl));
+                else apply(editDelete(*doc_, sel, 1, ctrl, &profile_));
                 break;
             case VK_RETURN:
                 if (ctrl) insertBlock(BlockKind::PageBreak);
                 else if (shift) typeText(Text(1, kLineBreak));
-                else apply(editSplitParagraph(*doc_, sel));
+                else apply(editSplitParagraph(*doc_, sel, &profile_));
                 break;
             case VK_TAB: {
                 if (inTable() && !ctrl) { nextCell(shift ? -1 : 1); break; }

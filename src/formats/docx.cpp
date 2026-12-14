@@ -1767,7 +1767,7 @@ struct Writer {
         long index = (&b >= d.blocks.data() && &b < d.blocks.data() + d.blocks.size()) ? (long)(&b - d.blocks.data()) : -1;
         body += floatsFor(b, index);
         if (b.runs.empty() || b.text.empty()) {
-            ResolvedChar rc = resolveChar(pr, b.style, CharFmt{});
+            ResolvedChar rc = resolveChar(pr, b.style, b.runs.empty() ? CharFmt{} : b.runs.front().fmt);
             useFont(rc.font, rc.bold, rc.italic);
         }
         int pos = 0;

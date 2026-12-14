@@ -374,9 +374,15 @@ void Ctx::drawPopups() {
             }
             return false;
         };
+        // Hovering the main list changes menuOpenSub_ (to -1 over an item without a submenu): the submenu
+        // drawn this frame is the one measured above. Indexing with the new value read menuItems_[-1] and
+        // crashed when the mouse went down the File menu past "Recent" onto a plain item.
+        int subIdx = menuOpenSub_;
         g.pushOpacity(fade);
         bool done = drawList(mb, menuItems_, false);
-        if (!done && haveSub && popupKind_ == PopupKind::Menu) drawList(sb, menuItems_[menuOpenSub_].sub, true);
+        if (menuOpenSub_ != subIdx) repaint = true;
+        if (!done && haveSub && popupKind_ == PopupKind::Menu && menuOpenSub_ == subIdx)
+            drawList(sb, menuItems_[(size_t)subIdx].sub, true);
         g.popOpacity();
         if (in.released) consumeMouse();
         return;

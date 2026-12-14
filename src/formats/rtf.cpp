@@ -1006,6 +1006,7 @@ private:
         std::string o;
         int acc = 0;
         for (auto& r : b.runs) {
+            if (r.len <= 0) continue;   // the format mark of an empty paragraph
             Text t = b.text.substr((size_t)acc, (size_t)r.len);
             acc += r.len;
             ResolvedChar rc = resolveChar(pr_, b.style, r.fmt);

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "doc/profile.h"
+
 namespace sc::doc {
 
 // ---------------------------------------------------------------- ops
@@ -201,12 +203,40 @@ struct Seg {
     Document& d;
     int first;                 // index of seg[0] in the document
     std::vector<Block> blocks;
-    Seg(Document& doc, int a, int e) : d(doc), first(a) {
+    const Profile* prof = nullptr;   // styles, to keep the look of text that moves to a paragraph of another style
+    Seg(Document& doc, int a, int e, const Profile* p = nullptr) : d(doc), first(a), prof(p) {
         for (int i = a; i <= e; ++i) blocks.push_back(d.blocks[(size_t)i]);
     }
     Pos local(Pos p) const { return {p.block - first, p.off}; }
     Pos global(Pos p) const { return {p.block + first, p.off}; }
 };
+
+// Text that moves into a paragraph of another style (two paragraphs joined, a fragment pasted, typing over
+// a selection) keeps its look: what its old style gave it becomes direct format where the new style differs.
+// Joining a plain line to a heading made the whole line bold in the heading's font before.
+void keepLook(const Profile* p, StyleId from, StyleId to, CharFmt& f) {
+    if (!p || from == to) return;
+    ResolvedChar a = resolveChar(*p, from, f), b = resolveChar(*p, to, f);
+    if (a.font != b.font) f.font = a.font;
+    if (a.size != b.size) f.size = a.size;
+    if (a.bold != b.bold) f.bold = a.bold ? 1 : 0;
+    if (a.italic != b.italic) f.italic = a.italic ? 1 : 0;
+    if (a.underline != b.underline) f.underline = a.underline ? 1 : 0;
+    if (a.color != b.color) f.color = a.color;
+}
+
+void keepLook(const Profile* p, StyleId to, Block& b) {
+    if (!p || b.style == to) return;
+    for (auto& r : b.runs) keepLook(p, b.style, to, r.fmt);
+    b.style = to;
+    normalizeRuns(b);
+}
+
+// joins src to the end of dst; src keeps its look
+void joinBlocks(const Profile* p, Block& dst, Block src) {
+    keepLook(p, dst.style, src);
+    appendBlock(dst, src);
+}
 
 // deletes [a, e) inside the segment (local positions on text blocks), returns the caret
 Pos segDelete(Seg& s, Pos a, Pos e) {
@@ -228,10 +258,16 @@ Pos segDelete(Seg& s, Pos a, Pos e) {
     }
     Block& firstB = s.blocks[(size_t)a.block];
     Block& lastB = s.blocks[(size_t)e.block];
+    if (a.off == 0 && firstB.isText() && lastB.isText()) {
+        // the first paragraph goes as a whole: what is left is the end of the last one, with its own props
+        eraseText(lastB, 0, e.off);
+        s.blocks.erase(s.blocks.begin() + a.block, s.blocks.begin() + e.block);
+        return a;
+    }
     Block tail = lastB.isText() ? sliceBlock(lastB, e.off, lastB.length()) : Block{};
     if (firstB.isText()) {
         eraseText(firstB, a.off, firstB.length());
-        if (lastB.isText()) appendBlock(firstB, tail);
+        if (lastB.isText()) joinBlocks(s.prof, firstB, tail);
     }
     s.blocks.erase(s.blocks.begin() + a.block + 1, s.blocks.begin() + e.block + 1);
     return a;
@@ -256,7 +292,10 @@ Pos segInsertText(Seg& s, Pos p, const Text& text, const CharFmt& f) {
         p.off += (int)part.size();
         if (nl == Text::npos) break;
         Block tail = splitTail(b, p.off, s.d.newId());
-        if (tail.style >= StyleId::H1 && tail.style <= StyleId::H6 && tail.text.empty()) tail.style = StyleId::Normal;
+        if (tail.style >= StyleId::H1 && tail.style <= StyleId::H6 && tail.text.empty()) {
+            tail.style = StyleId::Normal;
+            tail.runs.clear();   // the heading's font and size do not go on into body text
+        }
         s.blocks.insert(s.blocks.begin() + p.block + 1, std::move(tail));
         p = {p.block + 1, 0};
         start = nl + 1;
@@ -334,22 +373,47 @@ CharFmt typingFmtAt(const Document& d, Pos p) {
     return inheritedFmt(d, p.block, b.style);
 }
 
-Change editInsertText(Document& d, const Sel& sel, const Text& text, const CharFmt* typingFmt) {
+namespace {
+// format of the first selected character: text typed over a selection takes it (Word behaviour)
+CharFmt firstSelectedFmt(const Document& d, Pos a) {
+    const Block& b = d.blocks[(size_t)a.block];
+    if (b.runs.empty()) return typingFmtAt(d, a);
+    return fmtAt(b, std::min(a.off + 1, b.length()));
+}
+
+// Whole paragraphs selected up to the start of the next one: typing or Enter replaces their text but keeps
+// the paragraph itself (its style), instead of joining what is typed to the next paragraph.
+Pos keepLastMark(const Document& d, Pos a, Pos e) {
+    if (a.off != 0 || e.off != 0 || e.block <= a.block) return e;
+    const Block& prev = d.blocks[(size_t)e.block - 1];
+    if (!prev.isText() || !prev.cell.sameCell(d.blocks[(size_t)e.block].cell)) return e;
+    return {e.block - 1, prev.length()};
+}
+}  // namespace
+
+Change editInsertText(Document& d, const Sel& sel, const Text& text, const CharFmt* typingFmt, const Profile* prof) {
     d.ensureNotEmpty();
     Pos a = clampPos(d, sel.start()), e = clampPos(d, sel.end());
-    Seg s(d, a.block, e.block);
+    e = keepLastMark(d, a, e);
+    StyleId fromStyle = d.blocks[(size_t)a.block].style;
+    bool replacing = !(a == e);
+    CharFmt selFmt = replacing ? firstSelectedFmt(d, a) : CharFmt{};
+    Seg s(d, a.block, e.block, prof);
     int removed = (int)s.blocks.size();
     Pos p = segDelete(s, s.local(a), s.local(e));
-    CharFmt f = typingFmt ? *typingFmt : fmtAt(s.blocks[(size_t)p.block], p.off);
     const Block& cur = s.blocks[(size_t)p.block];
-    if (!typingFmt && cur.runs.empty() && cur.isText())
-        f = inheritedFmt(d, a.block + p.block, cur.style);   // d is unchanged until finish()
+    CharFmt f;
+    if (typingFmt) f = *typingFmt;
+    else if (replacing) f = selFmt;
+    else if (cur.runs.empty() && cur.isText()) f = inheritedFmt(d, a.block + p.block, cur.style);   // d is unchanged until finish()
+    else f = fmtAt(cur, p.off);
+    if (typingFmt || replacing) keepLook(prof, fromStyle, cur.style, f);
     p = segInsertText(s, p, text, f);
     bool typing = text.size() <= 4 && text.find(u'\n') == Text::npos && sel.empty();
     return finish(d, s, removed, sel, p, typing ? ChangeKind::Typing : ChangeKind::Other);
 }
 
-Change editDelete(Document& d, const Sel& sel, int dir, bool word) {
+Change editDelete(Document& d, const Sel& sel, int dir, bool word, const Profile* prof) {
     d.ensureNotEmpty();
     Pos a = clampPos(d, sel.start()), e = clampPos(d, sel.end());
     // tables: a selection across cells empties the text but keeps every cell and paragraph
@@ -368,7 +432,7 @@ Change editDelete(Document& d, const Sel& sel, int dir, bool word) {
         }
     }
     if (!sel.empty()) {
-        Seg s(d, a.block, e.block);
+        Seg s(d, a.block, e.block, prof);
         int removed = (int)s.blocks.size();
         Pos p = segDelete(s, s.local(a), s.local(e));
         return finish(d, s, removed, sel, p, ChangeKind::Other);
@@ -395,7 +459,7 @@ Change editDelete(Document& d, const Sel& sel, int dir, bool word) {
             int joinAt = s.blocks[0].length();
             // an empty previous paragraph takes the props of the current one
             if (s.blocks[0].text.empty()) { s.blocks.erase(s.blocks.begin()); return finish(d, s, 2, sel, {0, 0}, ChangeKind::Other); }
-            appendBlock(s.blocks[0], s.blocks[1]);
+            joinBlocks(prof, s.blocks[0], s.blocks[1]);
             s.blocks.erase(s.blocks.begin() + 1);
             return finish(d, s, 2, sel, {0, joinAt}, ChangeKind::Other);
         }
@@ -414,7 +478,9 @@ Change editDelete(Document& d, const Sel& sel, int dir, bool word) {
             s.blocks.erase(s.blocks.begin() + 1);
             return finish(d, s, 2, sel, {0, p.off}, ChangeKind::Other);
         }
-        appendBlock(s.blocks[0], s.blocks[1]);
+        // Delete in an empty paragraph removes it: the next one stays as it is
+        if (cur.text.empty()) { s.blocks.erase(s.blocks.begin()); return finish(d, s, 2, sel, {0, 0}, ChangeKind::Other); }
+        joinBlocks(prof, s.blocks[0], s.blocks[1]);
         s.blocks.erase(s.blocks.begin() + 1);
         return finish(d, s, 2, sel, {0, p.off}, ChangeKind::Other);
     }
@@ -425,10 +491,11 @@ Change editDelete(Document& d, const Sel& sel, int dir, bool word) {
     return finish(d, s, 1, sel, {0, p.off}, ChangeKind::Delete);
 }
 
-Change editSplitParagraph(Document& d, const Sel& sel) {
+Change editSplitParagraph(Document& d, const Sel& sel, const Profile* prof) {
     d.ensureNotEmpty();
     Pos a = clampPos(d, sel.start()), e = clampPos(d, sel.end());
-    Seg s(d, a.block, e.block);
+    e = keepLastMark(d, a, e);
+    Seg s(d, a.block, e.block, prof);
     int removed = (int)s.blocks.size();
     Pos p = segDelete(s, s.local(a), s.local(e));
     Block& b = s.blocks[(size_t)p.block];
@@ -437,19 +504,21 @@ Change editSplitParagraph(Document& d, const Sel& sel) {
         b.list = {};
         return finish(d, s, removed, sel, p, ChangeKind::Other);
     }
-    CharFmt keep = fmtAt(b, p.off);
     Block tail = splitTail(b, p.off, d.newId());
-    if (tail.text.empty() && !keep.empty()) tail.runs.clear();
     bool heading = tail.style == StyleId::Title || (tail.style >= StyleId::H1 && tail.style <= StyleId::H6);
-    if (heading && tail.text.empty()) tail.style = StyleId::Normal;
+    if (heading && tail.text.empty()) {
+        // Enter at the end of a heading: body text follows, in the format of the body text above
+        tail.style = StyleId::Normal;
+        tail.runs.clear();
+    }
     s.blocks.insert(s.blocks.begin() + p.block + 1, std::move(tail));
     return finish(d, s, removed, sel, {p.block + 1, 0}, ChangeKind::Other);
 }
 
-Change editInsertBlock(Document& d, const Sel& sel, BlockKind kind) {
+Change editInsertBlock(Document& d, const Sel& sel, BlockKind kind, const Profile* prof) {
     d.ensureNotEmpty();
     Pos a = clampPos(d, sel.start()), e = clampPos(d, sel.end());
-    Seg s(d, a.block, e.block);
+    Seg s(d, a.block, e.block, prof);
     int removed = (int)s.blocks.size();
     Pos p = segDelete(s, s.local(a), s.local(e));
     Block mid;
@@ -466,16 +535,17 @@ Change editInsertBlock(Document& d, const Sel& sel, BlockKind kind) {
     return finish(d, s, removed, sel, {p.block + 2, 0}, ChangeKind::Other);
 }
 
-Change editPaste(Document& d, const Sel& sel, std::vector<Block> frag) {
+Change editPaste(Document& d, const Sel& sel, std::vector<Block> frag, const Profile* prof) {
     d.ensureNotEmpty();
     if (frag.empty()) return {};
     Pos a = clampPos(d, sel.start()), e = clampPos(d, sel.end());
-    Seg s(d, a.block, e.block);
+    Seg s(d, a.block, e.block, prof);
     int removed = (int)s.blocks.size();
     Pos p = segDelete(s, s.local(a), s.local(e));
     for (auto& b : frag) b.id = d.newId();
     Block& cur = s.blocks[(size_t)p.block];
     if (frag.size() == 1 && frag[0].isText()) {
+        keepLook(prof, cur.style, frag[0]);   // a piece of a heading pasted into body text still looks like it
         insertRich(cur, p.off, frag[0]);
         return finish(d, s, removed, sel, {p.block, p.off + frag[0].length()}, ChangeKind::Other);
     }
@@ -484,8 +554,9 @@ Change editPaste(Document& d, const Sel& sel, std::vector<Block> frag) {
     size_t k = 0;
     if (frag[0].isText()) {
         bool curEmpty = cur.text.empty();
+        if (curEmpty) { cur.style = frag[0].style; cur.pf = frag[0].pf; cur.list = frag[0].list; cur.runs.clear(); }
+        else keepLook(prof, cur.style, frag[0]);
         insertRich(cur, cur.length(), frag[0]);
-        if (curEmpty) { cur.style = frag[0].style; cur.pf = frag[0].pf; cur.list = frag[0].list; }
         k = 1;
     }
     int at = p.block + 1;
@@ -494,7 +565,7 @@ Change editPaste(Document& d, const Sel& sel, std::vector<Block> frag) {
     Pos caret;
     if (last.isText() && at - 1 != p.block) {
         caret = {at - 1, last.length()};
-        appendBlock(last, tail);
+        joinBlocks(prof, last, tail);
     } else {
         s.blocks.insert(s.blocks.begin() + at, tail);
         caret = {at, 0};

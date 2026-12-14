@@ -8,6 +8,7 @@
 #include "doc/cleanup.h"
 #include "doc/edit.h"
 #include "doc/lists.h"
+#include "doc/profile.h"
 #include "doc/serialize.h"
 
 using namespace sc;
@@ -59,6 +60,8 @@ std::string cleanB(std::initializer_list<const char*> paras, Document* out = nul
 bool invariants(const Document& d) {
     for (auto& b : d.blocks) {
         int sum = 0;
+        // an empty paragraph may keep one run of length 0: the format typing there gets
+        if (b.text.empty() && b.runs.size() == 1 && b.runs[0].len == 0) continue;
         for (auto& r : b.runs) { if (r.len <= 0) return false; sum += r.len; }
         if (sum != b.length()) return false;
         for (size_t i = 1; i < b.runs.size(); ++i) if (b.runs[i].fmt == b.runs[i - 1].fmt) return false;
@@ -111,6 +114,124 @@ TEST(enter_keeps_font) {
     CHECK(d.blocks[(size_t)h + 1].style == StyleId::Normal);
     CHECK(typingFmtAt(d, Pos{h + 1, 0}).size == 0);
     CHECK(invariants(d));
+}
+
+TEST(typing_over_selection_keeps_its_format) {
+    // Serge: a heading in another font, selected and typed over, came back in Times New Roman and bold
+    Profile pr = classicProfile();
+    Document d = docOf({"Heading", "Body"});
+    d.blocks[0].style = StyleId::H1;
+    editCharFmt(d, Sel(Pos{0, 0}, Pos{0, 7}), [](CharFmt& f) { f.font = "Arial"; f.bold = 0; });
+    editInsertText(d, Sel(Pos{0, 0}, Pos{0, 7}), u"N", nullptr, &pr);
+    CHECK(plain(d) == "N|Body");
+    CHECK(d.blocks[0].style == StyleId::H1);
+    CHECK(fmtAt(d.blocks[0], 1).font == "Arial");
+    CHECK(fmtAt(d.blocks[0], 1).bold == 0);
+    // the part after a plain word: "plain BOLD", BOLD selected and typed over stays bold
+    Document e = docOf({"plain BOLD"});
+    editCharFmt(e, Sel(Pos{0, 6}, Pos{0, 10}), [](CharFmt& f) { f.bold = 1; f.font = "Georgia"; });
+    editInsertText(e, Sel(Pos{0, 6}, Pos{0, 10}), u"x", nullptr, &pr);
+    CHECK(fmtAt(e.blocks[0], 7).bold == 1 && fmtAt(e.blocks[0], 7).font == "Georgia");
+    CHECK(fmtAt(e.blocks[0], 6).bold == -1);
+    // selected with the mouse down to the start of the next line: the heading stays a heading
+    Document g = docOf({"Heading", "Body"});
+    g.blocks[0].style = StyleId::H1;
+    editCharFmt(g, Sel(Pos{0, 0}, Pos{0, 7}), [](CharFmt& f) { f.font = "Arial"; });
+    editInsertText(g, Sel(Pos{0, 0}, Pos{1, 0}), u"N", nullptr, &pr);
+    CHECK(plain(g) == "N|Body");
+    CHECK(g.blocks[0].style == StyleId::H1 && fmtAt(g.blocks[0], 1).font == "Arial");
+    CHECK(g.blocks[1].style == StyleId::Normal);
+    CHECK(invariants(d) && invariants(e) && invariants(g));
+}
+
+TEST(emptied_paragraph_keeps_its_format) {
+    Profile pr = classicProfile();
+    Document d = docOf({"Heading"});
+    d.blocks[0].style = StyleId::H1;
+    editCharFmt(d, Sel(Pos{0, 0}, Pos{0, 7}), [](CharFmt& f) { f.font = "Arial"; f.size = 360; });
+    // select all and Delete, then type
+    editDelete(d, Sel(Pos{0, 0}, Pos{0, 7}), 1, false, &pr);
+    CHECK(typingFmtAt(d, Pos{0, 0}).font == "Arial");
+    editInsertText(d, Sel(Pos{0, 0}), u"x", nullptr, &pr);
+    CHECK(fmtAt(d.blocks[0], 1).font == "Arial" && fmtAt(d.blocks[0], 1).size == 360);
+    // Backspace letter by letter
+    editDelete(d, Sel(Pos{0, 1}), -1, false, &pr);
+    editInsertText(d, Sel(Pos{0, 0}), u"y", nullptr, &pr);
+    CHECK(fmtAt(d.blocks[0], 1).font == "Arial");
+    // survives saving to JSON (the recovery journal and the clipboard fragment)
+    editDelete(d, Sel(Pos{0, 1}), -1, false, &pr);
+    std::vector<Block> back;
+    CHECK(blocksFromJson(blocksToJson(d.blocks, nullptr), back, nullptr));
+    CHECK(back.size() == 1 && fmtAt(back[0], 0).font == "Arial");
+    // Enter at the start of a paragraph: the empty line above keeps the font too
+    Document e = docOf({"Text"});
+    editCharFmt(e, Sel(Pos{0, 0}, Pos{0, 4}), [](CharFmt& f) { f.font = "Arial"; });
+    editSplitParagraph(e, Sel(Pos{0, 0}), &pr);
+    CHECK(plain(e) == "|Text");
+    CHECK(typingFmtAt(e, Pos{0, 0}).font == "Arial");
+    CHECK(invariants(d) && invariants(e));
+}
+
+TEST(joined_lines_keep_their_format) {
+    // Serge: Delete at the end of a bold line pulled the plain line below up, and it all turned bold
+    Profile pr = classicProfile();
+    for (int dir : {1, -1}) {
+        Document d = docOf({"Title", "plain text"});
+        d.blocks[0].style = StyleId::H1;
+        Sel at = dir > 0 ? Sel(Pos{0, 5}) : Sel(Pos{1, 0});
+        editDelete(d, at, dir, false, &pr);
+        CHECK(plain(d) == "Title" "plain text");
+        CHECK(d.blocks[0].style == StyleId::H1);
+        ResolvedChar head = resolveChar(pr, StyleId::H1, fmtAt(d.blocks[0], 1));
+        ResolvedChar body = resolveChar(pr, StyleId::H1, fmtAt(d.blocks[0], 7));
+        ResolvedChar normal = resolveChar(pr, StyleId::Normal, {});
+        CHECK(head.bold && head.size == pr.styles[(int)StyleId::H1].size);
+        CHECK(body.bold == normal.bold && body.size == normal.size && body.font == normal.font && body.color == normal.color);
+        CHECK(invariants(d));
+    }
+    // bold by direct format in one style: the plain part stays plain
+    Document e = docOf({"Bold", "plain"});
+    editCharFmt(e, Sel(Pos{0, 0}, Pos{0, 4}), [](CharFmt& f) { f.bold = 1; });
+    e.blocks[1].runs.clear();   // as some imported paragraphs come
+    editDelete(e, Sel(Pos{0, 4}), 1, false, &pr);
+    CHECK(fmtAt(e.blocks[0], 2).bold == 1 && fmtAt(e.blocks[0], 6).bold != 1);
+    // a selection from inside a heading into body text: what is left of the body keeps its look
+    Document g = docOf({"Title", "plain text"});
+    g.blocks[0].style = StyleId::H1;
+    editDelete(g, Sel(Pos{0, 2}, Pos{1, 2}), 1, false, &pr);
+    CHECK(plain(g) == "Ti" "ain text");
+    CHECK(!resolveChar(pr, g.blocks[0].style, fmtAt(g.blocks[0], 4)).bold);
+    // whole paragraphs selected from their start: the rest takes the props of the last one
+    Document k = docOf({"Title", "plain text"});
+    k.blocks[0].style = StyleId::H1;
+    editDelete(k, Sel(Pos{0, 0}, Pos{1, 2}), 1, false, &pr);
+    CHECK(plain(k) == "ain text" && k.blocks[0].style == StyleId::Normal);
+    // Delete in an empty heading above body text removes the empty line, the body stays body
+    Document m = docOf({"", "plain"});
+    m.blocks[0].style = StyleId::H1;
+    editDelete(m, Sel(Pos{0, 0}), 1, false, &pr);
+    CHECK(plain(m) == "plain" && m.blocks[0].style == StyleId::Normal);
+    CHECK(invariants(e) && invariants(g) && invariants(k) && invariants(m));
+}
+
+TEST(paste_keeps_the_look_of_the_fragment) {
+    Profile pr = classicProfile();
+    Document d = docOf({"body"});
+    Document src = docOf({"Head"});
+    src.blocks[0].style = StyleId::H1;
+    editPaste(d, Sel(Pos{0, 4}), src.blocks, &pr);
+    CHECK(plain(d) == "bodyHead");
+    CHECK(resolveChar(pr, d.blocks[0].style, fmtAt(d.blocks[0], 6)).bold);
+    CHECK(!resolveChar(pr, d.blocks[0].style, fmtAt(d.blocks[0], 2)).bold);
+    // several paragraphs: the tail of the paragraph pasted into stays as it was
+    Document e = docOf({"Title end"});
+    e.blocks[0].style = StyleId::H1;
+    Document two = docOf({"a", "b"});
+    editPaste(e, Sel(Pos{0, 5}), two.blocks, &pr);
+    CHECK(plain(e) == "Titlea|b end");
+    CHECK(e.blocks[1].style == StyleId::Normal);
+    CHECK(resolveChar(pr, StyleId::Normal, fmtAt(e.blocks[1], 3)).bold);   // " end" was heading text
+    CHECK(invariants(d) && invariants(e));
 }
 
 TEST(edit_split_merge_delete) {

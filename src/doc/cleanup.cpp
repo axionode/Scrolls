@@ -639,7 +639,7 @@ CleanupResult runCleanup(const std::vector<Block>& in, const CleanupOptions& o, 
                     CharFmt keep;
                     if (on(Rule::F2KeepSupSub)) keep.vert = r.fmt.vert;
                     if (!on(Rule::F6Links)) keep.link = r.fmt.link;
-                    if (!(r.fmt == keep)) { rep.count[(int)Rule::F1CharFmt]++; r.fmt = keep; }
+                    if (!(r.fmt == keep)) { if (r.len > 0) rep.count[(int)Rule::F1CharFmt]++; r.fmt = keep; }
                 }
                 normalizeRuns(b);
             }

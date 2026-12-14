@@ -554,6 +554,7 @@ std::string exportHtml(const Document& d, const ExportStyle& es) {
                      "\" height=\"" + std::to_string(fl.h / 15) + "\" alt=\"\" style=\"float:right\">";
         }
         for (auto& r : b.runs) {
+            if (r.len <= 0) continue;   // the format mark of an empty paragraph
             if (r.fmt.img) {
                 auto m = d.media.find(r.fmt.img);
                 if (m != d.media.end())

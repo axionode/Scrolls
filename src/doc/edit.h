@@ -83,13 +83,15 @@ Text selectedText(const Document& d, const Sel& s, bool paragraphsAsNewlines = t
 std::vector<Block> selectedBlocks(const Document& d, const Sel& s);   // rich fragment for copy
 
 // ---- edits: each applies its ops to d and returns the change (empty when nothing changed)
-Change editInsertText(Document& d, const Sel& s, const Text& text, const CharFmt* typingFmt);
+// prof (may be null): styles of the document, so text moving into a paragraph of another style keeps its look
+struct Profile;
+Change editInsertText(Document& d, const Sel& s, const Text& text, const CharFmt* typingFmt, const Profile* prof = nullptr);
 // format a character typed at p would get; an empty paragraph continues the previous one of its style
 CharFmt typingFmtAt(const Document& d, Pos p);
-Change editDelete(Document& d, const Sel& s, int dir, bool word);     // dir -1 Backspace, +1 Delete
-Change editSplitParagraph(Document& d, const Sel& s);                  // Enter
-Change editInsertBlock(Document& d, const Sel& s, BlockKind kind);    // page break, separator, section break
-Change editPaste(Document& d, const Sel& s, std::vector<Block> fragment);
+Change editDelete(Document& d, const Sel& s, int dir, bool word, const Profile* prof = nullptr);     // dir -1 Backspace, +1 Delete
+Change editSplitParagraph(Document& d, const Sel& s, const Profile* prof = nullptr);                  // Enter
+Change editInsertBlock(Document& d, const Sel& s, BlockKind kind, const Profile* prof = nullptr);    // page break, separator, section break
+Change editPaste(Document& d, const Sel& s, std::vector<Block> fragment, const Profile* prof = nullptr);
 Change editCharFmt(Document& d, const Sel& s, const std::function<void(CharFmt&)>& mutate);
 Change editParagraphs(Document& d, const Sel& s, const std::function<void(Block&)>& mutate);
 Change editReplaceRange(Document& d, int first, int last, std::vector<Block> blocks, Sel after);   // [first,last]

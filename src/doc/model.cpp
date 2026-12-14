@@ -44,7 +44,29 @@ int Document::find(uint64_t blockId) const {
     return -1;
 }
 
+namespace {
+CharFmt typingOnly(CharFmt f) {
+    f.link.clear();   // typing after a link does not extend it
+    f.img = 0;        // nor after a picture
+    f.imgW = f.imgH = 0;
+    return f;
+}
+}  // namespace
+
 void normalizeRuns(Block& b) {
+    int n = (int)b.text.size();
+    // An empty paragraph keeps one run of length 0: its "paragraph mark" format, the one typing there gets
+    // (Word keeps it the same way). Without it, deleting all text of a heading whose font was changed and
+    // typing again went back to the style's font.
+    if (n == 0) {
+        if (b.runs.empty()) return;
+        CharFmt f = typingOnly(b.runs.front().fmt);
+        b.runs.assign(1, Run{0, f});
+        return;
+    }
+    CharFmt fallback;
+    for (auto& r : b.runs)
+        if (r.len <= 0) { fallback = r.fmt; break; }
     std::vector<Run> out;
     out.reserve(b.runs.size());
     int total = 0;
@@ -54,10 +76,9 @@ void normalizeRuns(Block& b) {
         else out.push_back(r);
         total += r.len;
     }
-    int n = (int)b.text.size();
     if (total < n) {
         if (!out.empty()) out.back().len += n - total;
-        else out.push_back({n, {}});
+        else out.push_back({n, fallback});
     } else if (total > n) {
         int extra = total - n;
         while (extra > 0 && !out.empty()) {
@@ -75,20 +96,10 @@ CharFmt fmtAt(const Block& b, int pos) {
     int p = 0;
     // a character typed at pos continues the run that ends at pos (like Word), except at paragraph start
     for (auto& r : b.runs) {
-        if (pos <= p + r.len && (pos > p || p == 0)) {
-            CharFmt f = r.fmt;
-            f.link.clear();   // typing after a link does not extend it
-            f.img = 0;        // nor after a picture
-            f.imgW = f.imgH = 0;
-            return f;
-        }
+        if (pos <= p + r.len && (pos > p || p == 0)) return typingOnly(r.fmt);
         p += r.len;
     }
-    CharFmt f = b.runs.back().fmt;
-    f.link.clear();
-    f.img = 0;
-    f.imgW = f.imgH = 0;
-    return f;
+    return typingOnly(b.runs.back().fmt);
 }
 
 void insertText(Block& b, int pos, const Text& t, const CharFmt& f) {
@@ -130,7 +141,22 @@ void eraseText(Block& b, int a, int e) {
     a = std::clamp(a, 0, (int)b.text.size());
     e = std::clamp(e, a, (int)b.text.size());
     if (a == e) return;
+    // a paragraph that ends up empty keeps the format of its first erased character
+    CharFmt mark;
+    bool hadRuns = !b.runs.empty();
+    {
+        int p = 0;
+        for (auto& r : b.runs) {
+            if (a < p + r.len) { mark = r.fmt; break; }
+            p += r.len;
+        }
+    }
     b.text.erase((size_t)a, (size_t)(e - a));
+    if (b.text.empty()) {
+        b.runs.clear();
+        if (hadRuns) b.runs.push_back({0, typingOnly(mark)});
+        return;
+    }
     std::vector<Run> out;
     int p = 0;
     for (auto& r : b.runs) {
@@ -163,18 +189,30 @@ Block splitTail(Block& b, int pos, uint64_t newId) {
     Block tail = sliceBlock(b, pos, (int)b.text.size());
     tail.id = newId;
     tail.version = 0;
-    // a paragraph split at its very end keeps the typing format for the new empty paragraph
-    if (tail.text.empty()) tail.runs.clear();
+    // a paragraph split at its very end gives the new empty paragraph the typing format at the split
+    if (tail.text.empty()) {
+        tail.runs.clear();
+        if (!b.runs.empty()) tail.runs.push_back({0, fmtAt(b, pos)});
+    }
     eraseText(b, pos, (int)b.text.size());
     tail.pf.pageBreakBefore = -1;
     return tail;
 }
 
 void appendBlock(Block& dst, const Block& src) {
-    int n = (int)dst.text.size();
-    dst.text += src.text;
-    for (auto& r : src.runs) dst.runs.push_back(r);
-    (void)n;
+    // Both sides cover their text with runs first: text without runs of its own took the last format
+    // of dst, so a plain line joined to a bold one turned bold.
+    Block s = src;
+    normalizeRuns(s);
+    if (s.text.empty()) {
+        if (dst.text.empty() && dst.runs.empty()) dst.runs = s.runs;
+        return;
+    }
+    normalizeRuns(dst);
+    if (dst.text.empty()) dst.runs.clear();   // an empty paragraph's mark format gives way to the text
+    else if (dst.runs.empty()) dst.runs.push_back({(int32_t)dst.text.size(), {}});
+    dst.text += s.text;
+    for (auto& r : s.runs) dst.runs.push_back(r);
     normalizeRuns(dst);
 }
 
