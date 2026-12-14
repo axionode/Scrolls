@@ -69,6 +69,13 @@ void App::drawStart(const Rect& area) {
             Rect row{col.x, ly, leftW, 48};
             ly += 52;
             Id id = makeId("unclosed", (Id)i + 1);
+            // The close cross sits inside the row. Its click is taken first: the row used to take (and consume)
+            // the click before the cross was reached, so the cross opened the document instead of closing it.
+            Rect xr{row.r() - 36, row.cy() - 12, 24, 24};
+            if (ctx.mouseOver(row) && ctx.clicked(makeId(id, 3), xr, ctx.mouseOver(xr))) {
+                std::string sid = s.id;
+                later([this, sid] { session.forget(sid); reloadUnclosed(); });
+            }
             if (hoverArea(ctx, id, row, radiusM, night2)) { std::string sid = s.id; later([this, sid] { restoreSessionDoc(sid); }); }
             Rect br{row.x + 10, row.cy() - 12, 44, 24};
             gfx.fillRound(br, radiusS, night3);
@@ -79,11 +86,7 @@ void App::drawStart(const Rect& area) {
             std::wstring sub = localTime(s.updatedAt);
             if (s.dirtyFile) sub += L"   ·   " + std::wstring(tr(S::UnsavedChanges));
             gfx.text(sub, {row.x + 66, row.y + 25, row.w - 120, 18}, Font::Caption, s.dirtyFile ? yellow : snow3);
-            Rect xr{row.r() - 36, row.cy() - 12, 24, 24};
-            if (ctx.mouseOver(row) && iconButton(ctx, makeId(id, 3), xr, Icon::Close, snow3, false, 12)) {
-                std::string sid = s.id;
-                later([this, sid] { session.forget(sid); reloadUnclosed(); });
-            }
+            if (ctx.mouseOver(row)) iconButton(ctx, makeId(id, 3), xr, Icon::Close, snow3, false, 12);   // drawn; its click is handled above
             if (ctx.mouseOver(row)) ctx.tooltip(xr, tr(S::RemoveFromSession));
         }
         ly += 16;

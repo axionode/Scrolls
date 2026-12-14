@@ -241,6 +241,10 @@ struct TemplatesDialog : Dialog {
             bool sel = t->id == selected;
             Id cid = makeId("tpl-card", makeId(fromUtf8(t->id)));
             card(c, cr, sel ? night3 : night2);
+            // the star sits on the card: its click is taken before the card's, which consumed it
+            Rect star{cr.r() - 40, cr.y + 10, 28, 28};
+            Id starId = makeId("tpl-star", makeId(fromUtf8(t->id)));
+            bool starHit = c.clicked(starId, star, c.mouseOver(star));
             bool clicked = hoverArea(c, cid, cr, radiusM, night3, sel, night3);
             if (sel) g.strokeRound(cr, radiusM, look.accent.withAlpha(0.6f));
             else g.strokeRound(cr, radiusM, hairline);
@@ -249,8 +253,8 @@ struct TemplatesDialog : Dialog {
                 selected = t->id;
                 confirmDelete = false;
             }
-            Rect star{cr.r() - 40, cr.y + 10, 28, 28};
-            if (iconButton(c, makeId("tpl-star", makeId(fromUtf8(t->id))), star, Icon::Star, t->favorite ? yellow : snow3, t->favorite, 16)) {
+            iconButton(c, starId, star, Icon::Star, t->favorite ? yellow : snow3, t->favorite, 16);
+            if (starHit) {
                 app.lib.setTemplateFavorite(t->id, !t->favorite);
                 std::string keep = t->id;
                 reload();
