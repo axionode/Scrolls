@@ -913,7 +913,7 @@ CharFmt DocView::caretFormat() const {
         int acc = 0;
         for (auto& r : b.runs) { if (q < acc + r.len) return r.fmt; acc += r.len; }
     }
-    return fmtAt(b, p.off);
+    return typingFmtAt(*doc_, p);
 }
 
 ResolvedChar DocView::caretResolved() const {

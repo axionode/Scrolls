@@ -311,6 +311,29 @@ Change finish(Document& d, Seg& s, int removedCount, Sel before, Pos caretLocal,
 
 }  // namespace
 
+namespace {
+// An empty paragraph has no runs of its own. Enter at the end of a paragraph, or a blank line of an
+// opened document, would otherwise type in the default font: it continues the format of the nearest
+// earlier paragraph of the same style instead (a heading's size never leaks into body text).
+CharFmt inheritedFmt(const Document& d, int before, StyleId style) {
+    for (int i = before - 1, n = 0; i >= 0 && n < 200; --i, ++n) {
+        const Block& q = d.blocks[(size_t)i];
+        if (!q.isText() || q.runs.empty()) continue;
+        if (q.style != style) return {};
+        return fmtAt(q, q.length());
+    }
+    return {};
+}
+}  // namespace
+
+CharFmt typingFmtAt(const Document& d, Pos p) {
+    if (d.blocks.empty()) return {};
+    p = clampPos(d, p);
+    const Block& b = d.blocks[(size_t)p.block];
+    if (!b.runs.empty() || !b.isText()) return fmtAt(b, p.off);
+    return inheritedFmt(d, p.block, b.style);
+}
+
 Change editInsertText(Document& d, const Sel& sel, const Text& text, const CharFmt* typingFmt) {
     d.ensureNotEmpty();
     Pos a = clampPos(d, sel.start()), e = clampPos(d, sel.end());
@@ -318,6 +341,9 @@ Change editInsertText(Document& d, const Sel& sel, const Text& text, const CharF
     int removed = (int)s.blocks.size();
     Pos p = segDelete(s, s.local(a), s.local(e));
     CharFmt f = typingFmt ? *typingFmt : fmtAt(s.blocks[(size_t)p.block], p.off);
+    const Block& cur = s.blocks[(size_t)p.block];
+    if (!typingFmt && cur.runs.empty() && cur.isText())
+        f = inheritedFmt(d, a.block + p.block, cur.style);   // d is unchanged until finish()
     p = segInsertText(s, p, text, f);
     bool typing = text.size() <= 4 && text.find(u'\n') == Text::npos && sel.empty();
     return finish(d, s, removed, sel, p, typing ? ChangeKind::Typing : ChangeKind::Other);

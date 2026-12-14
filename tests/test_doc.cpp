@@ -89,6 +89,30 @@ TEST(edit_typing_and_undo) {
     CHECK(invariants(d));
 }
 
+TEST(enter_keeps_font) {
+    // Serge: an opened document in one font; Enter, then typing, came out in the default font
+    Document d = docOf({"Text", "Head"});
+    editCharFmt(d, Sel(Pos{0, 0}, Pos{0, 4}), [](CharFmt& f) { f.font = "Times New Roman"; f.size = 280; });
+    d.blocks[1].style = StyleId::H1;
+    editCharFmt(d, Sel(Pos{1, 0}, Pos{1, 4}), [](CharFmt& f) { f.size = 400; });
+    editSplitParagraph(d, Sel(Pos{0, 4}));
+    CHECK(typingFmtAt(d, Pos{1, 0}).font == "Times New Roman");
+    editInsertText(d, Sel(Pos{1, 0}), u"x", nullptr);
+    CHECK(fmtAt(d.blocks[1], 0).font == "Times New Roman");
+    CHECK(fmtAt(d.blocks[1], 0).size == 280);
+    // Enter in a second blank line still keeps it
+    editSplitParagraph(d, Sel(Pos{1, 1}));
+    editSplitParagraph(d, Sel(Pos{2, 0}));
+    editInsertText(d, Sel(Pos{3, 0}), u"y", nullptr);
+    CHECK(fmtAt(d.blocks[3], 0).font == "Times New Roman");
+    // after a heading the new body paragraph does not take the heading's size
+    int h = (int)d.blocks.size() - 1;
+    editSplitParagraph(d, Sel(Pos{h, 4}));
+    CHECK(d.blocks[(size_t)h + 1].style == StyleId::Normal);
+    CHECK(typingFmtAt(d, Pos{h + 1, 0}).size == 0);
+    CHECK(invariants(d));
+}
+
 TEST(edit_split_merge_delete) {
     Document d = docOf({"abcdef"});
     History h;

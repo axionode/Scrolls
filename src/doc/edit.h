@@ -84,6 +84,8 @@ std::vector<Block> selectedBlocks(const Document& d, const Sel& s);   // rich fr
 
 // ---- edits: each applies its ops to d and returns the change (empty when nothing changed)
 Change editInsertText(Document& d, const Sel& s, const Text& text, const CharFmt* typingFmt);
+// format a character typed at p would get; an empty paragraph continues the previous one of its style
+CharFmt typingFmtAt(const Document& d, Pos p);
 Change editDelete(Document& d, const Sel& s, int dir, bool word);     // dir -1 Backspace, +1 Delete
 Change editSplitParagraph(Document& d, const Sel& s);                  // Enter
 Change editInsertBlock(Document& d, const Sel& s, BlockKind kind);    // page break, separator, section break
