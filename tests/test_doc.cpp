@@ -234,6 +234,38 @@ TEST(paste_keeps_the_look_of_the_fragment) {
     CHECK(invariants(d) && invariants(e));
 }
 
+TEST(enter_in_empty_list_item_goes_back_to_the_edge) {
+    // Serge: Enter, Enter in a list left an empty line indented like one more item
+    Profile pr = classicProfile();
+    Document d = docOf({"item"});
+    d.blocks[0].list = {ListKind::Bullet, 0, 1, 1};
+    d.blocks[0].pf.indentL = 720;   // imported lists carry their indent
+    d.blocks[0].pf.firstLine = -360;
+    editSplitParagraph(d, Sel(Pos{0, 4}), &pr);
+    CHECK(d.blocks[1].list.kind == ListKind::Bullet && d.blocks[1].pf.indentL == 720);
+    editSplitParagraph(d, Sel(Pos{1, 0}), &pr);
+    CHECK(d.blocks.size() == 2);
+    CHECK(d.blocks[1].list.kind == ListKind::None);
+    CHECK(d.blocks[1].pf.indentL == kUnset && d.blocks[1].pf.firstLine == kUnset);
+    CHECK(resolvePara(pr, d.blocks[1]).indentL == 0);
+    // a nested item goes one level up first
+    Document e = docOf({"a", ""});
+    e.blocks[0].list = {ListKind::Decimal, 0, 2, 1};
+    e.blocks[1].list = {ListKind::Decimal, 1, 2, 1};
+    e.blocks[1].pf.indentL = 720 + pr.listIndent;
+    editSplitParagraph(e, Sel(Pos{1, 0}), &pr);
+    CHECK(e.blocks[1].list.kind == ListKind::Decimal && e.blocks[1].list.level == 0 && e.blocks[1].pf.indentL == 720);
+    editSplitParagraph(e, Sel(Pos{1, 0}), &pr);
+    CHECK(e.blocks[1].list.kind == ListKind::None && e.blocks[1].pf.indentL == kUnset);
+    // Backspace at the start of an item takes the indent away with the list
+    Document g = docOf({"x"});
+    g.blocks[0].list = {ListKind::Bullet, 0, 3, 1};
+    g.blocks[0].pf.indentL = 720;
+    editDelete(g, Sel(Pos{0, 0}), -1, false, &pr);
+    CHECK(g.blocks[0].list.kind == ListKind::None && g.blocks[0].pf.indentL == kUnset);
+    CHECK(invariants(d) && invariants(e) && invariants(g));
+}
+
 TEST(edit_split_merge_delete) {
     Document d = docOf({"abcdef"});
     History h;

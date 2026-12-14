@@ -232,6 +232,21 @@ void keepLook(const Profile* p, StyleId to, Block& b) {
     normalizeRuns(b);
 }
 
+// the paragraph leaves its list, and the indent that came with the list (imported files carry it as
+// paragraph indent, and Enter copies it to every new item) goes too
+void endList(Block& b) {
+    b.list = {};
+    b.pf.indentL = kUnset;
+    b.pf.firstLine = kUnset;
+}
+
+void leaveListLevel(Block& b, const Profile* p) {
+    if (b.list.level == 0) { endList(b); return; }
+    b.list.level--;
+    int step = p ? p->listIndent : 360;
+    if (b.pf.indentL != kUnset) b.pf.indentL = std::max(0, b.pf.indentL - step);
+}
+
 // joins src to the end of dst; src keeps its look
 void joinBlocks(const Profile* p, Block& dst, Block src) {
     keepLook(p, dst.style, src);
@@ -441,10 +456,10 @@ Change editDelete(Document& d, const Sel& sel, int dir, bool word, const Profile
     const Block& cur = d.blocks[(size_t)p.block];
     if (dir < 0) {
         if (p.off == 0) {
-            // Backspace at the start of a list item or indented paragraph first removes the list
+            // Backspace at the start of a list item first removes the list, with the indent it brought
             if (cur.list.kind != ListKind::None) {
                 Seg s(d, p.block, p.block);
-                s.blocks[0].list = {};
+                endList(s.blocks[0]);
                 return finish(d, s, 1, sel, {0, 0}, ChangeKind::Other);
             }
             if (p.block == 0) return {};
@@ -499,9 +514,11 @@ Change editSplitParagraph(Document& d, const Sel& sel, const Profile* prof) {
     int removed = (int)s.blocks.size();
     Pos p = segDelete(s, s.local(a), s.local(e));
     Block& b = s.blocks[(size_t)p.block];
-    // Enter in an empty list item ends the list (Word behaviour)
+    // Enter in an empty list item: a nested item goes one level up, a top level one ends the list and
+    // goes back to the left edge (Word behaviour). The indent the list brought goes with it: an empty
+    // line used to stay indented like one more list item.
     if (b.list.kind != ListKind::None && b.text.empty()) {
-        b.list = {};
+        leaveListLevel(b, prof);
         return finish(d, s, removed, sel, p, ChangeKind::Other);
     }
     Block tail = splitTail(b, p.off, d.newId());
