@@ -816,9 +816,11 @@ void App::drawTitleBar(const Rect& r) {
         return clicked;
     };
     if (winBtn(closeR, Icon::WinClose, makeId("win-close"), true)) PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    // Posted, not ShowWindow: ShowWindow sizes the window right away, inside this frame, and the frame went
+    // on drawing the title bar on a render target that had just been resized (crash on Minimize).
     if (winBtn(maxR, maximized ? Icon::WinRestore : Icon::WinMax, makeId("win-max"), false))
-        ShowWindow(hwnd, maximized ? SW_RESTORE : SW_MAXIMIZE);
-    if (winBtn(minR, Icon::WinMin, makeId("win-min"), false)) ShowWindow(hwnd, SW_MINIMIZE);
+        PostMessageW(hwnd, WM_SYSCOMMAND, maximized ? SC_RESTORE : SC_MAXIMIZE, 0);
+    if (winBtn(minR, Icon::WinMin, makeId("win-min"), false)) PostMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0);
 
     int keepLayer = ctx.layer;
     ctx.setLayer(dialog ? 20 : 0);

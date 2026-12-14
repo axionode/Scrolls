@@ -58,8 +58,16 @@ LPCWSTR cursorFor(ui::Cursor c) {
     }
 }
 
+// A frame never runs inside another one, and the render target is never resized while a frame draws on it:
+// a message sent from inside a frame (sizing, activation) only asks for the next one.
+bool g_inFrame = false, g_needResize = false;
+
 void render(HWND h) {
     if (!g_app) return;
+    if (g_inFrame) { InvalidateRect(h, nullptr, FALSE); return; }
+    if (IsIconic(h)) return;
+    g_inFrame = true;
+    if (g_needResize) { g_needResize = false; g_app->gfx.resize(); }
     if (g_dbg) {
         LARGE_INTEGER f, a, b;
         QueryPerformanceFrequency(&f);
@@ -70,6 +78,7 @@ void render(HWND h) {
     } else {
         g_app->frame();
     }
+    g_inFrame = false;
     // cursor follows the last frame
     POINT pt;
     GetCursorPos(&pt);
@@ -173,6 +182,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_app) {
                 if (wp == SIZE_MINIMIZED) return 0;
                 g_app->maximized = wp == SIZE_MAXIMIZED;
+                if (g_inFrame) { g_needResize = true; InvalidateRect(h, nullptr, FALSE); return 0; }
                 g_app->gfx.resize();
                 render(h);
             }
