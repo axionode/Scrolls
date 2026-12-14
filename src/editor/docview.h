@@ -200,6 +200,11 @@ private:
     int floatAt(float docX, float docY, int* page, int* handle) const;   // index into placed_, -1 none
     doc::Float rerule(const doc::Float& f, int page, float x, float y) const;   // keeps the rule, moves to (x, y) on page
     bool imageRect(doc::Pos p, float& x, float& y, float& w, float& h);   // document space
+    // heading rail: one short bar per heading at the left edge of the view, a click jumps to that heading
+    struct RailEntry { int block; int level; float y; };
+    void railLayout(const ui::Rect& r);
+    bool railInput(ui::Ctx& c);
+    void railDraw(ui::Ctx& c);
 
     doc::Document* doc_ = nullptr;
     doc::History* hist_ = nullptr;
@@ -252,6 +257,10 @@ private:
     float imgW0_ = 0, imgH0_ = 0, imgW_ = 0, imgH_ = 0;
     std::unordered_map<uint64_t, ComPtr<ID2D1Bitmap1>> bitmaps_;
     ID2D1DeviceContext* drawDc_ = nullptr;
+    std::vector<RailEntry> rail_;
+    ui::Rect railArea_{}, railHit_{};
+    float railStep_ = 0;
+    int railHover_ = -1;
 };
 
 }  // namespace sc::editor

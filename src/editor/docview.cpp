@@ -1352,7 +1352,10 @@ void DocView::frame(ui::Ctx& c, const Rect& r, bool keyboard) {
         float mw = docW_ - 2 * kPageGap;
         zoom_ = std::clamp((r.w - 48) / std::max(1.0f, mw), 0.5f, 3.0f);
     }
+    railLayout(r);
+    bool onRail = railInput(c);
     handleMouse(c, r);
+    if (onRail) c.cursor = ui::Cursor::Hand;
     float viewH = r.h / zoom_;
     float maxScroll = std::max(0.0f, docH_ - viewH);
     if (scrollToCaret_) {
@@ -1383,10 +1386,84 @@ void DocView::frame(ui::Ctx& c, const Rect& r, bool keyboard) {
     if (std::fabs(d) > 0.5f) { scrollY_ += d * std::min(1.0f, (float)c.dt * 16); c.repaint = true; }
     else scrollY_ = scrollTarget_;
     draw(c, r);
+    railDraw(c);
     if (keyboard) {
         imePosition(c);
         c.wantsCaret = true;
         if (nowSec() - caretSince_ < 0.6) c.repaint = true;
+    }
+}
+
+// ---------------------------------------------------------------- heading rail
+// Long documents: every heading (Title, Heading 1-6) gets a short bar in a column at the left edge of the
+// view, longer for higher levels. The bar of the section in view is lit, hovering shows the heading text,
+// a click scrolls to the heading and puts the caret there. Nothing is drawn without headings.
+
+void DocView::railLayout(const Rect& r) {
+    {   // cheap: one pass over the blocks, the positions come from the last pagination
+        rail_.clear();
+        for (size_t i = 0; i < doc_->blocks.size() && i < blockFrags_.size(); ++i) {
+            const Block& b = doc_->blocks[i];
+            if (!b.isText() || b.cell.in()) continue;
+            int level = b.style == StyleId::Title ? 1 : (b.style >= StyleId::H1 && b.style <= StyleId::H6) ? (int)b.style - (int)StyleId::H1 + 1 : 0;
+            if (!level || blockFrags_[i].empty()) continue;
+            bool blank = true;
+            for (char16_t ch : b.text) if (ch != u' ' && ch != u'\t' && ch != 0xA0) { blank = false; break; }
+            if (blank) continue;
+            auto [pg, fi] = blockFrags_[i][0];
+            if (pg < 0 || (size_t)pg >= pages_.size() || fi < 0 || (size_t)fi >= pages_[(size_t)pg].frags.size()) continue;
+            rail_.push_back({(int)i, level, pages_[(size_t)pg].top + pages_[(size_t)pg].frags[(size_t)fi].y});
+        }
+    }
+    railArea_ = railHit_ = {};
+    if (rail_.empty() || r.w < 360) return;
+    float n = (float)rail_.size();
+    float avail = std::max(40.0f, r.h - 120);
+    railStep_ = std::min(12.0f, avail / n);
+    float h = railStep_ * n;
+    railArea_ = {r.x + 12, r.y + (r.h - h) / 2, 26, h};
+    railHit_ = {r.x, railArea_.y - 8, 48, h + 16};
+}
+
+bool DocView::railInput(ui::Ctx& c) {
+    railHover_ = -1;
+    if (rail_.empty() || railArea_.w <= 0 || !c.mouseOver(railHit_)) return false;
+    int i = std::clamp((int)((c.in.my - railArea_.y) / railStep_), 0, (int)rail_.size() - 1);
+    railHover_ = i;
+    const RailEntry& e = rail_[(size_t)i];
+    std::wstring t = wideOf(doc_->blocks[(size_t)e.block].text);
+    for (auto& ch : t) if (ch == (wchar_t)kLineBreak || ch == (wchar_t)kObject) ch = L' ';
+    if (t.size() > 90) t = t.substr(0, 88) + L"\u2026";
+    Rect row{railHit_.x, railArea_.y + railStep_ * (float)i - 4, railHit_.w, railStep_ + 8};
+    c.tooltip(row, t);
+    if (c.in.pressed) {
+        setSelection(Sel(Pos{e.block, 0}), false);
+        scrollTarget_ = std::max(0.0f, e.y - 32 / zoom_);
+        c.consumeMouse();
+        c.repaint = true;
+    }
+    return true;
+}
+
+void DocView::railDraw(ui::Ctx& c) {
+    if (rail_.empty() || railArea_.w <= 0) return;
+    ui::Gfx& g = c.g;
+    bool hot = railHover_ >= 0;
+    float a = c.anim(ui::makeId("docview-rail", (ui::Id)(uintptr_t)this), hot ? 1.0f : 0.0f, 18);
+    if (a > 0.01f) g.fillRound({railHit_.x + 4, railHit_.y, railHit_.w - 4, railHit_.h}, 8, ui::theme::night2.withAlpha(0.92f * a));
+    // the section in view: the last heading above a line a third down the view
+    float probe = scrollY_ + (view_.h / zoom_) * 0.3f;
+    int cur = -1;
+    for (size_t i = 0; i < rail_.size(); ++i)
+        if (rail_[i].y <= probe) cur = (int)i;
+    float thick = std::clamp(railStep_ - 4, 1.0f, 3.0f);
+    for (size_t i = 0; i < rail_.size(); ++i) {
+        const RailEntry& e = rail_[i];
+        float len = e.level <= 1 ? 18.0f : e.level == 2 ? 13.0f : 9.0f;
+        len += 6 * a;
+        float y = railArea_.y + railStep_ * (float)i + (railStep_ - thick) / 2;
+        ui::Color col = (int)i == cur ? ui::look.accent : (int)i == railHover_ ? ui::theme::snow1 : ui::theme::snow3.withAlpha(0.75f);
+        g.fillRound({railArea_.x, y, len, thick}, thick / 2, col);
     }
 }
 
