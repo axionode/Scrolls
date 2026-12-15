@@ -151,7 +151,7 @@ public:
     int currentPage() const;
     uint64_t rev() const { return rev_; }
     bool wantsContextMenu(float& x, float& y);   // right click happened this frame
-    void ensureCaretVisible() { scrollToCaret_ = true; }
+    void ensureCaretVisible() { scrollToCaret_ = softScroll_ = true; }
     void setZoom(float z);
     float zoom() const { return zoom_; }
     void zoomToWidth() { fitWidth_ = true; }
@@ -185,6 +185,9 @@ private:
     void handleMouse(ui::Ctx& c, const ui::Rect& r);
     void handleKeys(ui::Ctx& c);
     bool caretRect(doc::Pos p, float& x, float& y, float& h);   // document space
+    void anchorView();                                           // keep the view still through the next relayout
+    bool blockTop(int b, float& y) const;                        // document space
+    void undoScroll(const doc::Sel& was, bool floatsOnly);
     doc::Pos hit(float x, float y);                              // document space
     doc::Pos lineEdge(doc::Pos p, bool end);
     doc::Pos vertical(doc::Pos p, int dir, float& keepX);
@@ -213,6 +216,7 @@ private:
     std::unordered_map<uint64_t, ParaLayout> cache_;
     std::vector<Page> pages_;
     std::vector<std::vector<std::pair<int, int>>> blockFrags_;   // per block: (page, frag)
+    std::vector<uint64_t> laidIds_;                               // block ids as of the last pagination
     std::vector<Text> labels_;
     uint64_t rev_ = 1, laidRev_ = 0;
     int devGen_ = -1;
@@ -230,6 +234,10 @@ private:
     float lastClickX_ = 0, lastClickY_ = 0;
     int scrollToFloat_ = 0;              // frames left to bring a just placed picture into view
     bool scrollToCaret_ = true;
+    bool softScroll_ = false;            // scrollToCaret_ that leaves alone a selection still partly in view
+    int anchorBlock_ = -1;               // block to hold in place through the next relayout (anchorView)
+    uint64_t anchorId_ = 0;
+    float anchorY_ = 0;
     double caretSince_ = 0;
     bool ctxMenu_ = false;
     bool focused_ = false;

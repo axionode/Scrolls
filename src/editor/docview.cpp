@@ -372,6 +372,8 @@ void DocView::paginate(ui::Gfx& g) {
     pages_.clear();
     int n = (int)doc_->blocks.size();
     blockFrags_.assign((size_t)n, {});
+    laidIds_.resize((size_t)n);
+    for (int i = 0; i < n; ++i) laidIds_[(size_t)i] = doc_->blocks[(size_t)i].id;
     labels_ = listLabels(doc_->blocks);
     SectionProps sect = doc_->firstSection;
     int sectIdx = -1;
@@ -775,38 +777,86 @@ void DocView::apply(Change ch, bool record) {
         if (op.kind != Op::SetFloats) floatsOnly = false;
     }
     if (!textChange) ch.before = ch.after = sel;
+    // A change that leaves the selection as it was, or works on selected text and keeps it selected (font,
+    // size, colour, alignment, cleanup, lists; Ctrl+A included), keeps the view where it is: the focus of
+    // a whole-document selection is its very end, and scrolling to it threw the reader to the last page.
+    // Its undo brings back that same selection rather than a caret at the start of the range.
+    bool keepView = ch.after == sel || (!sel.empty() && !ch.after.empty() && ch.after.start().block == sel.start().block);
+    if (keepView) {
+        if (textChange) ch.before = sel;
+        anchorView();
+    }
     sel = ch.after;
     hasPending = false;
     keepX_ = -1;
     if (onChange) onChange(ch);
     if (record && hist_) hist_->record(std::move(ch), nowSec());
     rev_++;
-    scrollToCaret_ = !floatsOnly;
+    scrollToCaret_ = !floatsOnly && !keepView;
     caretSince_ = nowSec();
+}
+
+// Remembers the first block that starts in view and how far below the top of the view it is; the next
+// frame puts it back there after the relayout, so text that grows or shrinks above does not move the view.
+void DocView::anchorView() {
+    anchorBlock_ = -1;
+    for (size_t i = 0; i < blockFrags_.size(); ++i) {
+        if (blockFrags_[i].empty()) continue;
+        auto [pi, fi] = blockFrags_[i].front();
+        if ((size_t)pi >= pages_.size() || (size_t)fi >= pages_[(size_t)pi].frags.size()) continue;
+        float y = pages_[(size_t)pi].top + pages_[(size_t)pi].frags[(size_t)fi].y;
+        if (y + 0.5f >= scrollTarget_) {
+            anchorBlock_ = (int)i;
+            anchorId_ = i < laidIds_.size() ? laidIds_[i] : 0;   // the edit already changed doc_, not the layout
+            anchorY_ = y;
+            return;
+        }
+    }
+}
+
+bool DocView::blockTop(int b, float& y) const {
+    if (b < 0 || (size_t)b >= blockFrags_.size() || blockFrags_[(size_t)b].empty()) return false;
+    auto [pi, fi] = blockFrags_[(size_t)b].front();
+    if ((size_t)pi >= pages_.size() || (size_t)fi >= pages_[(size_t)pi].frags.size()) return false;
+    y = pages_[(size_t)pi].top + pages_[(size_t)pi].frags[(size_t)fi].y;
+    return true;
 }
 
 void DocView::undo() {
     Change applied;
+    Sel was = sel;
+    anchorView();
     if (hist_ && hist_->undo(*doc_, sel, &applied)) {
         sel = Sel(clampPos(*doc_, sel.anchor), clampPos(*doc_, sel.focus));
         if (onChange) onChange(applied);
         rev_++;
         bool floatsOnly = !applied.ops.empty();
         for (auto& op : applied.ops) floatsOnly = floatsOnly && op.kind == Op::SetFloats;
-        scrollToCaret_ = !floatsOnly;
-    }
+        undoScroll(was, floatsOnly);
+    } else anchorBlock_ = -1;
+}
+
+// After undo or redo: the same selection keeps the view (anchored); a selection that is still partly in
+// view does not pull the view to its far end; anything else scrolls to the caret as usual.
+void DocView::undoScroll(const Sel& was, bool floatsOnly) {
+    if (floatsOnly || sel == was) { scrollToCaret_ = false; return; }
+    anchorBlock_ = -1;
+    scrollToCaret_ = true;
+    softScroll_ = true;
 }
 
 void DocView::redo() {
     Change applied;
+    Sel was = sel;
+    anchorView();
     if (hist_ && hist_->redo(*doc_, sel, &applied)) {
         sel = Sel(clampPos(*doc_, sel.anchor), clampPos(*doc_, sel.focus));
         if (onChange) onChange(applied);
         rev_++;
         bool floatsOnly = !applied.ops.empty();
         for (auto& op : applied.ops) floatsOnly = floatsOnly && op.kind == Op::SetFloats;
-        scrollToCaret_ = !floatsOnly;
-    }
+        undoScroll(was, floatsOnly);
+    } else anchorBlock_ = -1;
 }
 
 void DocView::typeText(const Text& t) {
@@ -923,6 +973,7 @@ void DocView::setSelection(Sel s, bool scroll) {
     hasPending = false;
     keepX_ = -1;
     if (scroll) scrollToCaret_ = true;
+    softScroll_ = false;
     caretSince_ = nowSec();
     if (hist_) hist_->breakMerge();
 }
@@ -1071,6 +1122,7 @@ void DocView::moveCaret(Pos p, bool extend) {
     else sel = Sel(p);
     hasPending = false;
     scrollToCaret_ = true;
+    softScroll_ = false;
     caretSince_ = nowSec();
     if (hist_) hist_->breakMerge();
 }
@@ -1382,6 +1434,22 @@ void DocView::frame(ui::Ctx& c, const Rect& r, bool keyboard) {
     if (onRail) c.cursor = ui::Cursor::Hand;
     float viewH = r.h / zoom_;
     float maxScroll = std::max(0.0f, docH_ - viewH);
+    if (anchorBlock_ >= 0) {
+        // by id first: cleanup drops empty paragraphs above, which moves every index after them
+        for (size_t i = 0; anchorId_ && i < doc_->blocks.size(); ++i)
+            if (doc_->blocks[i].id == anchorId_) { anchorBlock_ = (int)i; break; }
+        float y;
+        if (blockTop(anchorBlock_, y)) { scrollY_ += y - anchorY_; scrollTarget_ += y - anchorY_; }
+        anchorBlock_ = -1;
+    }
+    if (scrollToCaret_ && softScroll_ && !sel.empty()) {
+        // a selection still partly in view (Ctrl+A, then a tab switch) does not pull the view to its end
+        float x, y0, y1, h0, h1;
+        if (caretRect(sel.start(), x, y0, h0) && caretRect(sel.end(), x, y1, h1) &&
+            y1 + h1 > scrollTarget_ && y0 < scrollTarget_ + viewH)
+            scrollToCaret_ = false;
+    }
+    softScroll_ = false;
     if (scrollToCaret_) {
         float x, y, h;
         if (caretRect(sel.focus, x, y, h)) {

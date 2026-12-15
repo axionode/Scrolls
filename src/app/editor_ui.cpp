@@ -63,7 +63,14 @@ void App::drawEditor(const Rect& area) {
 
     // ---------------- toolbar
     float x = tb.x + 10, cy = tb.cy();
+    // The left group stops where the right group (invisibles, properties, export) begins: in a narrow
+    // window the buttons that do not fit are left out (they stay in the menus) instead of being drawn
+    // over each other.
+    const float limit = tb.r() - 10 - 3 * 32 - 6;
+    bool full = false;
+    auto room = [&](float w) { if (!full && x + w > limit) full = true; return !full; };
     auto ib = [&](const char* key, Icon icon, bool selected, const std::wstring& tipText, float size = 16) -> bool {
+        if (!room(30)) return false;
         Rect r{x, cy - 15, 30, 30};
         bool clicked = iconButton(ctx, makeId(key), r, icon, selected ? look.accent : snow2, selected, size);
         ctx.tooltip(r, tipText);
@@ -71,6 +78,7 @@ void App::drawEditor(const Rect& area) {
         return clicked;
     };
     auto drawnBtn = [&](const char* key, bool selected, const std::wstring& tipText, const std::function<void(const Rect&, Color)>& paint) -> bool {
+        if (!room(30)) return false;
         Rect r{x, cy - 15, 30, 30};
         bool clicked = hoverArea(ctx, makeId(key), r, radiusS, night3, selected, night3);
         paint(r, selected ? look.accent : snow2);
@@ -78,7 +86,7 @@ void App::drawEditor(const Rect& area) {
         x += 32;
         return clicked;
     };
-    auto divider = [&]() { g.line(x + 3, cy - 12, x + 3, cy + 12, hairlineStrong); x += 10; };
+    auto divider = [&]() { if (!room(10)) return; g.line(x + 3, cy - 12, x + 3, cy + 12, hairlineStrong); x += 10; };
 
     if (ib("tb-save", Icon::Download, false, tip(S::CmdSave, L"Ctrl+S", S::TipSave))) runCommand(CmdSaveDoc);
     if (ib("tb-undo", Icon::Return, false, tip(S::Undo, L"Ctrl+Z", S::TipUndo))) v.undo();
@@ -179,7 +187,7 @@ void App::drawEditor(const Rect& area) {
         }))
         v.toggleChar(&doc::CharFmt::strike);
     // text colour
-    {
+    if (room(30)) {
         Rect r{x, cy - 15, 30, 30};
         Id id = makeId("tb-color");
         if (hoverArea(ctx, id, r, radiusS, night3)) {
@@ -201,7 +209,7 @@ void App::drawEditor(const Rect& area) {
         x += 32;
     }
     // highlight
-    {
+    if (room(30)) {
         Rect r{x, cy - 15, 30, 30};
         Id id = makeId("tb-mark");
         if (hoverArea(ctx, id, r, radiusS, night3)) {
@@ -247,11 +255,14 @@ void App::drawEditor(const Rect& area) {
     // the three key functions get labelled buttons (ADR-0007, ADR-0008)
     auto labelBtn = [&](const char* key, const std::wstring& label, Icon icon, Color col, const std::wstring& tipText) -> bool {
         float w = g.measure(label, Font::Small) + 38;
+        bool labelled = !full && x + w <= limit;   // no room for the label: the icon alone (the tooltip names it)
+        if (!labelled) w = 34;
+        if (!room(w)) return false;
         Rect r{x, cy - 15, w, 30};
         bool clicked = hoverArea(ctx, makeId(key), r, radiusS, night3);
         g.strokeRound(r, radiusS, hairline);
-        g.icon(icon, {r.x + 9, r.cy() - 8, 16, 16}, col, 1.6f);
-        g.text(label, {r.x + 30, r.y, w - 34, r.h}, Font::Small, snow1);
+        g.icon(icon, {labelled ? r.x + 9 : r.cx() - 8, r.cy() - 8, 16, 16}, col, 1.6f);
+        if (labelled) g.text(label, {r.x + 30, r.y, w - 34, r.h}, Font::Small, snow1);
         ctx.tooltip(r, tipText);
         x += w + 6;
         return clicked;

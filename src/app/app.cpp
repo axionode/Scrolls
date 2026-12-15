@@ -860,11 +860,16 @@ void App::drawTitleBar(const Rect& r) {
     x += 12;
     float tabsRight = minR.x - 40;
     int n = (int)docs_.size();
-    float tabW = n ? std::clamp((tabsRight - x) / n, 90.0f, 220.0f) : 0;
-    for (int i = 0; i < n; ++i) {
+    // Tabs shrink to fit (down to a dot and a few letters); when even that is too many, the row starts
+    // late enough to show the active one. Before, tabs past the edge of a narrow window were not drawn
+    // at all, the active one included.
+    float tabW = n ? std::clamp((tabsRight - x) / n, 48.0f, 220.0f) : 0;
+    int fits = tabW > 0 ? std::max(1, (int)((tabsRight - x + 4) / tabW)) : 0;
+    int firstTab = std::clamp(activeIdx_ - fits + 1, 0, std::max(0, n - fits));
+    for (int i = firstTab; i < n; ++i) {
         OpenDoc& d = *docs_[(size_t)i];
         Rect tb{x, r.y + 6, tabW - 4, r.h - 6};
-        if (tb.r() > tabsRight) break;
+        if (tb.r() > tabsRight + 4) break;
         Id id = makeId("tab", (Id)(i + 1));
         bool sel = i == activeIdx_;
         bool over = ctx.mouseOver(tb);
@@ -877,6 +882,7 @@ void App::drawTitleBar(const Rect& r) {
         float tx = tb.x + 10;
         if (d.dirtyFile) { gfx.circle(tx + 3, tb.cy(), 3, look.accent); tx += 12; }
         Rect cr{tb.r() - 26, tb.cy() - 10, 20, 20};
+        bool closeBtn = tb.w >= 80;   // a narrow tab keeps its title; once active it closes with Ctrl+W
         if (!d.templateId.empty()) {
             std::wstring badge = tr(S::TplBadge);
             float bw2 = gfx.measure(badge, Font::Tiny) + 10;
@@ -884,9 +890,9 @@ void App::drawTitleBar(const Rect& r) {
             gfx.text(badge, {tx, tb.cy() - 8, bw2, 16}, Font::Tiny, purple, Align::Center);
             tx += bw2 + 6;
         }
-        gfx.text(d.title, {tx, tb.y, cr.x - tx - 2, tb.h}, Font::Small, sel ? snow1 : snow2);
+        gfx.text(d.title, {tx, tb.y, (closeBtn ? cr.x : tb.r() - 4) - tx - 2, tb.h}, Font::Small, sel ? snow1 : snow2);
         ctx.captionExclusions.push_back(tb);
-        if ((over || sel) && iconButton(ctx, makeId(id, 2), cr, Icon::Close, snow3, false, 12)) { later([this, i] { closeTab(i); }); continue; }
+        if (closeBtn && (over || sel) && iconButton(ctx, makeId(id, 2), cr, Icon::Close, snow3, false, 12)) { later([this, i] { closeTab(i); }); continue; }
         if (over && ctx.in.pressed) { activate(i); ctx.consumeMouse(); }
         ctx.tooltip(tb, d.path.empty() ? d.title : d.path);
         x += tabW;
