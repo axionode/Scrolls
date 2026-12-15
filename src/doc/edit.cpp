@@ -369,12 +369,19 @@ namespace {
 // An empty paragraph has no runs of its own. Enter at the end of a paragraph, or a blank line of an
 // opened document, would otherwise type in the default font: it continues the format of the nearest
 // earlier paragraph of the same style instead (a heading's size never leaks into body text).
+// When nothing above fits (the empty lines typed above the first heading of a document), the nearest
+// paragraph of the same style below gives the format: a document set in its own body font keeps it.
 CharFmt inheritedFmt(const Document& d, int before, StyleId style) {
     for (int i = before - 1, n = 0; i >= 0 && n < 200; --i, ++n) {
         const Block& q = d.blocks[(size_t)i];
         if (!q.isText() || q.runs.empty()) continue;
-        if (q.style != style) return {};
+        if (q.style != style) break;
         return fmtAt(q, q.length());
+    }
+    for (int i = before + 1, n = 0; i < (int)d.blocks.size() && n < 200; ++i, ++n) {
+        const Block& q = d.blocks[(size_t)i];
+        if (!q.isText() || q.runs.empty() || q.text.empty() || q.style != style) continue;
+        return fmtAt(q, 0);
     }
     return {};
 }
@@ -523,6 +530,14 @@ Change editSplitParagraph(Document& d, const Sel& sel, const Profile* prof) {
     }
     Block tail = splitTail(b, p.off, d.newId());
     bool heading = tail.style == StyleId::Title || (tail.style >= StyleId::H1 && tail.style <= StyleId::H6);
+    if (heading && p.off == 0 && b.text.empty()) {
+        // Enter before the first letter of a heading pushes it down: the empty line left above it is body
+        // text in the document's body format, not one more heading
+        b.style = StyleId::Normal;
+        b.runs.clear();
+        b.pf = ParaFmt{};
+        b.list = {};
+    }
     if (heading && tail.text.empty()) {
         // Enter at the end of a heading: body text follows, in the format of the body text above
         tail.style = StyleId::Normal;

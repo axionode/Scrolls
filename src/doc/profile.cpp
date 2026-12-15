@@ -49,15 +49,16 @@ Profile classicProfile() {
     p.builtin = true;
     auto& S = p.styles;
     for (auto& s : S) s = StyleDef{};
-    S[(int)StyleId::Normal] = {"Times New Roman", 240, false, false, false, -1, Align::Left, 0, 120, 115, 0, 0, false, -1};
-    S[(int)StyleId::Title] = {"Times New Roman", 360, true, false, false, -1, Align::Center, 0, 240, 100, 0, 0, true, -1};
-    S[(int)StyleId::H1] = {"Times New Roman", 320, true, false, false, -1, Align::Left, 240, 120, 100, 0, 0, true, -1};
-    S[(int)StyleId::H2] = {"Times New Roman", 280, true, false, false, -1, Align::Left, 200, 120, 100, 0, 0, true, -1};
-    S[(int)StyleId::H3] = {"Times New Roman", 240, true, false, false, -1, Align::Left, 160, 80, 100, 0, 0, true, -1};
-    S[(int)StyleId::H4] = {"Times New Roman", 240, true, true, false, -1, Align::Left, 160, 80, 100, 0, 0, true, -1};
-    S[(int)StyleId::H5] = {"Times New Roman", 240, false, true, false, -1, Align::Left, 120, 60, 100, 0, 0, true, -1};
-    S[(int)StyleId::H6] = {"Times New Roman", 240, false, false, true, -1, Align::Left, 120, 60, 100, 0, 0, true, -1};
-    S[(int)StyleId::Quote] = {"Times New Roman", 240, false, true, false, -1, Align::Left, 60, 120, 115, 0, 567, false, -1};
+    // Serge (2026-12): the default body text is Calibri 11, as in Word
+    S[(int)StyleId::Normal] = {"Calibri", 220, false, false, false, -1, Align::Left, 0, 120, 115, 0, 0, false, -1};
+    S[(int)StyleId::Title] = {"Calibri", 360, true, false, false, -1, Align::Center, 0, 240, 100, 0, 0, true, -1};
+    S[(int)StyleId::H1] = {"Calibri", 320, true, false, false, -1, Align::Left, 240, 120, 100, 0, 0, true, -1};
+    S[(int)StyleId::H2] = {"Calibri", 260, true, false, false, -1, Align::Left, 200, 120, 100, 0, 0, true, -1};
+    S[(int)StyleId::H3] = {"Calibri", 240, true, false, false, -1, Align::Left, 160, 80, 100, 0, 0, true, -1};
+    S[(int)StyleId::H4] = {"Calibri", 220, true, true, false, -1, Align::Left, 160, 80, 100, 0, 0, true, -1};
+    S[(int)StyleId::H5] = {"Calibri", 220, false, true, false, -1, Align::Left, 120, 60, 100, 0, 0, true, -1};
+    S[(int)StyleId::H6] = {"Calibri", 220, false, false, true, -1, Align::Left, 120, 60, 100, 0, 0, true, -1};
+    S[(int)StyleId::Quote] = {"Calibri", 220, false, true, false, -1, Align::Left, 60, 120, 115, 0, 567, false, -1};
     S[(int)StyleId::Code] = {"JetBrains Mono", 200, false, false, false, -1, Align::Left, 0, 0, 100, 0, 0, false, 0xF2F2F2};
     p.paper = 0xFFFFFF;
     p.text = 0x000000;

@@ -336,7 +336,7 @@ TEST(docx_word_features) {
     const auto& bl = r.doc.blocks;
     CHECK(bl[0].style == StyleId::H1);                                       // style chain: My Head -> heading 1
     CHECK(charAt(bl[0], 1).font == "Calibri Light" && charAt(bl[0], 1).color == 0x2F5496 && charAt(bl[0], 1).size == 0);
-    CHECK(charAt(bl[1], 1).font == "Calibri" && charAt(bl[1], 1).size == 220);
+    CHECK(charAt(bl[1], 1).font.empty() && charAt(bl[1], 1).size == 0);   // Calibri 11 is the default body text
     CHECK(charAt(bl[1], 9).bold == 1);                                        // character style
     CHECK(bl[1].pf.spaceAfter == 160 && bl[1].pf.lineSpacing == 107);
     int fnPos = (int)bl[1].text.find(u'1');

@@ -266,6 +266,31 @@ TEST(enter_in_empty_list_item_goes_back_to_the_edge) {
     CHECK(invariants(d) && invariants(e) && invariants(g));
 }
 
+TEST(enter_before_a_heading_leaves_body_lines_above) {
+    // Serge: Enter twice before the first letter of the opening heading, arrow up, typing came out as heading
+    Profile pr = classicProfile();
+    Document d = docOf({"Title", "Body text"});
+    d.blocks[0].style = StyleId::H1;
+    d.blocks[0].pf.align = Align::Center;
+    editCharFmt(d, Sel(Pos{0, 0}, Pos{0, 5}), [](CharFmt& f) { f.font = "Arial"; f.size = 400; });
+    editCharFmt(d, Sel(Pos{1, 0}, Pos{1, 9}), [](CharFmt& f) { f.font = "Georgia"; });
+    editSplitParagraph(d, Sel(Pos{0, 0}), &pr);
+    editSplitParagraph(d, Sel(Pos{1, 0}), &pr);
+    CHECK(plain(d) == "||Title|Body text");
+    CHECK(d.blocks[2].style == StyleId::H1 && fmtAt(d.blocks[2], 1).font == "Arial");
+    for (int i = 0; i < 2; ++i) {
+        CHECK(d.blocks[(size_t)i].style == StyleId::Normal);
+        CHECK(d.blocks[(size_t)i].pf.align == Align::Unset);
+        CHECK(typingFmtAt(d, Pos{i, 0}).font == "Georgia");   // the body font of the document
+        CHECK(typingFmtAt(d, Pos{i, 0}).size == 0);
+    }
+    editInsertText(d, Sel(Pos{0, 0}), u"x", nullptr, &pr);
+    CHECK(fmtAt(d.blocks[0], 1).font == "Georgia");
+    // a new document has no body text to follow: the default is Calibri 11
+    CHECK(pr.styles[(int)StyleId::Normal].font == "Calibri" && pr.styles[(int)StyleId::Normal].size == 220);
+    CHECK(invariants(d));
+}
+
 TEST(edit_split_merge_delete) {
     Document d = docOf({"abcdef"});
     History h;
