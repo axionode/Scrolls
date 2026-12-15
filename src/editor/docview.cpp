@@ -652,6 +652,23 @@ Pos DocView::hit(float x, float y) {
             if (ly >= f.y) best = &f;
             if (ly < f.y + f.h) break;
         }
+    // A point between table rows, or below a table (arrow up from the paragraph under it), fell on the last
+    // cell of the row whatever its column: the caret jumped to the wrong cell. Take the cell of the same row
+    // under the point's x.
+    if (best && best->w > 0) {
+        const CellRef& row = doc_->blocks[(size_t)best->block].cell;
+        float cx = lx - pg.mL;
+        const Frag *col = nullptr, *first = nullptr;
+        for (auto& f : pg.frags) {
+            if (f.w <= 0 || cx < f.x || cx >= f.x + f.w) continue;
+            const CellRef& fc = doc_->blocks[(size_t)f.block].cell;
+            if (fc.table != row.table || fc.row != row.row) continue;
+            if (!first) first = &f;
+            if (ly >= f.y) col = &f;
+        }
+        if (!col) col = first;
+        if (col) best = col;
+    }
     if (!best) {
         // empty page: nearest text before it
         for (size_t k = pi + 1; k-- > 0;)
@@ -694,7 +711,14 @@ Pos DocView::lineEdge(Pos p, bool end) {
 
 Pos DocView::vertical(Pos p, int dir, float& keepX) {
     float x, y, h;
-    if (!caretRect(p, x, y, h)) return p;
+    if (!caretRect(p, x, y, h)) {
+        // no geometry for the caret (not laid out yet): still move, to the paragraph above or below
+        int i = p.block + dir;
+        while (i >= 0 && i < (int)doc_->blocks.size() && !doc_->blocks[(size_t)i].isText()) i += dir;
+        if (i < 0) return docStart(*doc_);
+        if (i >= (int)doc_->blocks.size()) return docEnd(*doc_);
+        return clampPos(*doc_, {i, std::min(p.off, doc_->blocks[(size_t)i].length())});
+    }
     if (keepX < 0) keepX = x;
     float ty = dir > 0 ? y + h + 0.5f : y - 0.5f;
     // jump over the gap between pages
