@@ -593,6 +593,7 @@ fmt::ImportResult buildDocument(const std::vector<PageText>& pages) {
         bool allCentered = centered;
         bool rightAl = r.x0 > r.colL + (r.colR - r.colL) * 0.35f && std::fabs(r.x1 - r.colR) < r.size;
         int lines = 1;
+        bool flushNumber = false;   // "1.1. Text" whose next lines start under the number: a clause of a contract, not a list item
         std::vector<float> lineEnds{r.x1};
         addRow(r, false);
         size_t j = k + 1;
@@ -622,7 +623,10 @@ fmt::ImportResult buildDocument(const std::vector<PageText>& pages) {
                     float ref = contX >= 0 ? contX : (li.kind != doc::ListKind::None ? textX : firstX);
                     if (contX < 0) {
                         if (li.kind == doc::ListKind::None) { if (b.x0 > ref + 0.8f * b.size || b.x0 < ref - 4.5f * b.size) break; }
-                        else if (std::fabs(b.x0 - ref) > 1.0f * b.size) break;
+                        else if (std::fabs(b.x0 - ref) > 1.0f * b.size) {
+                            if (li.kind == doc::ListKind::Bullet || b.x0 > firstX + 0.5f * b.size || b.x0 < firstX - 4.5f * b.size) break;
+                            flushNumber = true;
+                        }
                     } else if (std::fabs(b.x0 - contX) > 0.8f * b.size) {
                         break;
                     }
@@ -664,7 +668,7 @@ fmt::ImportResult buildDocument(const std::vector<PageText>& pages) {
             else if (ratio >= 1.3f) style = doc::StyleId::H2;
             else if (ratio >= 1.12f || (allBold && !mono && lines == 1 && para.text.size() < 90 && !endsSentence(para.text))) style = doc::StyleId::H3;
         }
-        if (style != doc::StyleId::Normal) li = ListInfo{};   // "1. Introduction": a numbered heading keeps its number as text
+        if (style != doc::StyleId::Normal || flushNumber) li = ListInfo{};   // "1. Introduction": a numbered heading keeps its number as text
         bool heading = style != doc::StyleId::Normal;
         Block b = d.makeParagraph({}, style);
         Text text = para.text;

@@ -97,6 +97,8 @@ enum Cmd : int {
     CmdFloatFront = 190, CmdFloatBehind, CmdFloatCorner, CmdFloatResetSize, CmdFloatInline, CmdFloatDelete, CmdImageToFloat,
     CmdImageResetSize, CmdFloatSize,
     CmdStyleBase = 200,        // + StyleId
+    CmdLineSpacingBase = 240,  // + index in kLineSpacings
+    CmdInsertSoftHyphen = 250, CmdInsertNbHyphen, CmdInsertNbSpace,
     CmdRecentBase = 1000,      // + index in the recent list
 };
 
@@ -134,7 +136,8 @@ public:
     bool exportTo(OpenDoc& d, fmt::Format f, const std::wstring& path, const fmt::ExportStyle& st, const doc::Meta& meta,
                   bool fileDates);
     std::wstring pickSave(const std::wstring& defName, fmt::Format& f, bool allowAll);
-    void showInFolder(const std::wstring& file);
+    void showInFolder(const std::wstring& file);   // Explorer with the file selected; never blocks the window
+    void openFolder(const std::wstring& folder);
     void runCleanup(bool modeA, const doc::CleanupOptions* custom = nullptr);
     void runListsToDash();
     doc::Profile customProfile() const { return custom_; }
@@ -228,6 +231,11 @@ std::unique_ptr<Dialog> makeSaveTemplateDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makeTemplatesDialog(App& a);
 std::unique_ptr<Dialog> makeSettingsDialog(App& a);
 std::unique_ptr<Dialog> makeTableDialog(App& a, OpenDoc& d);
+std::unique_ptr<Dialog> makeParagraphDialog(App& a, OpenDoc& d);
+std::unique_ptr<Dialog> makePageSetupDialog(App& a, OpenDoc& d, int sectBlock);
+// Line spacings offered in the toolbar and the Format menu, in percent of a single line.
+inline constexpr int kLineSpacings[] = {100, 115, 150, 200, 250, 300};
+std::wstring lineSpacingLabel(int percent);   // "1,15" in Russian, "1.15" in English
 std::unique_ptr<Dialog> makeHeaderFooterDialog(App& a, OpenDoc& d, int sectBlock, bool focusFooter);
 std::unique_ptr<Dialog> makePageListDialog(App& a, OpenDoc& d);
 void drawFloatBar(App& a, OpenDoc& d, const Rect& content);

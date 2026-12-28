@@ -545,12 +545,332 @@ struct TableDialog : Dialog {
 };
 
 
+// ---------------------------------------------------------------- paragraph: alignment, indents, spacing, page rules
+
+// Numbers in the fields are written the way the language writes them: "1,25" in Russian, "1.25" in English.
+std::wstring numText(double v, int decimals = 2) {
+    wchar_t b[32];
+    swprintf(b, 32, L"%.*f", decimals, v);
+    std::wstring s = b;
+    if (s.find(L'.') != std::wstring::npos) {
+        while (!s.empty() && s.back() == L'0') s.pop_back();
+        if (!s.empty() && s.back() == L'.') s.pop_back();
+    }
+    if (lang() == Lang::Ru)
+        for (auto& ch : s) if (ch == L'.') ch = L',';
+    return s;
+}
+// Reads "1,25" or "1.25"; false when the field holds no number.
+bool readNum(const std::wstring& s, double& v) {
+    std::wstring t;
+    for (wchar_t ch : s) {
+        if (ch == L' ' || ch == 0x00A0) continue;
+        t += ch == L',' ? L'.' : ch;
+    }
+    if (t.empty()) return false;
+    wchar_t* end = nullptr;
+    double x = wcstod(t.c_str(), &end);
+    if (!end || *end) return false;
+    v = x;
+    return true;
+}
+
+struct ParagraphDialog : Dialog {
+    OpenDoc& d;
+    // what the window shows; a value is applied only when it differs from what the window opened with, so a
+    // selection of different paragraphs keeps everything the person did not touch
+    struct Vals {
+        int align = 0;
+        std::wstring left, right, first, before, after, line;
+        bool keepNext = false, keepLines = false, breakBefore = false;
+        bool operator==(const Vals&) const = default;
+    };
+    Vals v, was;
+    explicit ParagraphDialog(OpenDoc& doc) : d(doc) {
+        const doc::Block* b = d.view.caretBlock();
+        doc::ResolvedPara rp = b ? doc::resolvePara(d.view.profile(), *b) : doc::ResolvedPara{};
+        v.align = std::clamp((int)rp.align, 0, 3);
+        v.left = numText(rp.indentL / 567.0);
+        v.right = numText(rp.indentR / 567.0);
+        v.first = numText(rp.firstLine / 567.0);
+        v.before = numText(rp.spaceBefore / 20.0, 1);
+        v.after = numText(rp.spaceAfter / 20.0, 1);
+        v.line = numText(rp.lineSpacing / 100.0);
+        v.keepNext = rp.keepNext;
+        v.keepLines = rp.keepLines;
+        v.breakBefore = rp.pageBreakBefore;
+        was = v;
+    }
+    float width() const override { return 560; }
+    float height(App& a) const override {
+        float hint = a.gfx.wrappedHeight(tr(S::ParaLineHint), Font::Caption, width() - 56);
+        return 62 + (24 + 32 + 18) + (24 + 30 + 18) + (24 + 30 + 18) + (24 + 32 + 6 + hint + 18) + 3 * 30 + 14 + theme::buttonH + 24;
+    }
+    void draw(App& a, Ctx& c, const Rect& r) override {
+        Gfx& g = a.gfx;
+        float L = r.x + 28, W = r.w - 56, y = r.y + 20;
+        g.text(tr(S::ParaTitle), {L, y, W, 28}, Font::Subtitle, snow1);
+        y += 42;
+        g.text(tr(S::ParaAlign), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        std::vector<std::wstring> als{tr(S::HfAlignLeft), tr(S::HfAlignCenter), tr(S::HfAlignRight), tr(S::ParaAlignJustify)};
+        v.align = segmented(c, makeId("para-align"), {L, y, W, 32}, als, v.align);
+        y += 32 + 18;
+        FieldOpts fo;
+        fo.maxLen = 6;
+        // a caption and a short number field after it; returns where the next one starts
+        auto num = [&](const char* key, S label, float x, std::wstring& text) {
+            float lw = g.measure(tr(label), Font::Body) + 8;
+            g.text(tr(label), {x, y, lw, 30}, Font::Body, snow2);
+            textField(c, makeId(key), {x + lw, y, 64, 30}, text, L"0", fo);
+            return x + lw + 64 + 18;
+        };
+        g.text(tr(S::ParaIndents), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        {
+            float x = num("para-left", S::ParaLeft, L, v.left);
+            x = num("para-right", S::ParaRight, x, v.right);
+            num("para-first", S::ParaFirst, x, v.first);
+        }
+        y += 30 + 18;
+        g.text(tr(S::ParaSpacing), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        {
+            float x = num("para-before", S::ParaBefore, L, v.before);
+            num("para-after", S::ParaAfter, x, v.after);
+        }
+        y += 30 + 18;
+        g.text(tr(S::ParaLine), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        {
+            // the usual values as buttons, and a field for any other
+            static const int presets[] = {100, 115, 150, 200};
+            std::vector<std::wstring> items;
+            int sel = 4;
+            double cur = 0;
+            bool ok = readNum(v.line, cur);
+            for (int i = 0; i < 4; ++i) {
+                items.push_back(lineSpacingLabel(presets[i]));
+                if (ok && std::lround(cur * 100) == presets[i]) sel = i;
+            }
+            items.push_back(tr(S::ParaLineOther));
+            float fw = 70, sw = W - fw - 12;
+            int pick = segmented(c, makeId("para-line"), {L, y, sw, 32}, items, sel);
+            if (pick != sel && pick < 4) v.line = numText(presets[pick] / 100.0);
+            if (pick != sel && pick == 4) c.requestFocus(makeId("para-line-val"));
+            textField(c, makeId("para-line-val"), {L + sw + 12, y + 1, fw, 30}, v.line, L"1", fo);
+        }
+        y += 32 + 6;
+        float hh = g.wrappedHeight(tr(S::ParaLineHint), Font::Caption, W);
+        g.textWrapped(tr(S::ParaLineHint), {L, y, W, hh + 2}, Font::Caption, snow3);
+        y += hh + 18;
+        checkbox(c, makeId("para-kn"), {L, y, W, 22}, v.keepNext, tr(S::ParaKeepNext));
+        y += 30;
+        checkbox(c, makeId("para-kl"), {L, y, W, 22}, v.keepLines, tr(S::ParaKeepLines));
+        y += 30;
+        checkbox(c, makeId("para-pb"), {L, y, W, 22}, v.breakBefore, tr(S::ParaBreakBefore));
+
+        float by = r.b() - 24 - theme::buttonH;
+        float aw = buttonWidth(c, tr(S::HfApply)), cw = buttonWidth(c, tr(S::Cancel)), rw = buttonWidth(c, tr(S::ParaReset));
+        OpenDoc* od = &d;
+        if (button(c, makeId("para-reset"), {L, by, rw, theme::buttonH}, tr(S::ParaReset), Btn::Ghost)) {
+            // everything the paragraph sets by itself goes: it looks the way its style says again
+            done = true;
+            a.later([od] {
+                od->view.setParaFmt([](doc::Block& b) {
+                    auto tabs = b.pf.tabs;
+                    b.pf = doc::ParaFmt{};
+                    b.pf.tabs = tabs;
+                });
+            });
+        }
+        if (button(c, makeId("para-cancel"), {r.r() - 28 - aw - 10 - cw, by, cw, theme::buttonH}, tr(S::Cancel), Btn::Secondary)) done = true;
+        bool apply = button(c, makeId("para-apply"), {r.r() - 28 - aw, by, aw, theme::buttonH}, tr(S::HfApply), Btn::Primary) || c.consumeKey(VK_RETURN);
+        if (apply) {
+            done = true;
+            if (v == was) return;
+            Vals now = v, old = was;
+            a.later([od, now, old] {
+                od->view.setParaFmt([&](doc::Block& b) {
+                    double x = 0;
+                    auto twips = [&](const std::wstring& s, double unit, double lo, double hi, int32_t& out) {
+                        if (readNum(s, x)) out = (int32_t)std::lround(std::clamp(x, lo, hi) * unit);
+                    };
+                    if (now.align != old.align) b.pf.align = (doc::Align)now.align;
+                    if (now.left != old.left) twips(now.left, 567, 0, 20, b.pf.indentL);
+                    if (now.right != old.right) twips(now.right, 567, 0, 20, b.pf.indentR);
+                    if (now.first != old.first) twips(now.first, 567, -15, 15, b.pf.firstLine);
+                    if (now.before != old.before) twips(now.before, 20, 0, 300, b.pf.spaceBefore);
+                    if (now.after != old.after) twips(now.after, 20, 0, 300, b.pf.spaceAfter);
+                    if (now.line != old.line) twips(now.line, 100, 0.5, 5, b.pf.lineSpacing);
+                    if (now.keepNext != old.keepNext) b.pf.keepNext = now.keepNext ? 1 : 0;
+                    if (now.keepLines != old.keepLines) b.pf.keepLines = now.keepLines ? 1 : 0;
+                    if (now.breakBefore != old.breakBefore) b.pf.pageBreakBefore = now.breakBefore ? 1 : 0;
+                });
+            });
+        }
+    }
+};
+
+// ---------------------------------------------------------------- page setup: paper, orientation, margins
+
+struct PageSetupDialog : Dialog {
+    OpenDoc& d;
+    int sect, sections;
+    struct Paper { const wchar_t* name; int32_t w, h; };   // twips, short and long side
+    static constexpr Paper kPapers[] = {{L"A4", 11906, 16838}, {L"A5", 8391, 11906}, {L"A3", 16838, 23811}, {L"Letter", 12240, 15840}, {L"Legal", 12240, 20160}};
+    std::wstring w, h, top, bottom, left, right;
+    int landscape = 0;
+    bool all = true;
+    PageSetupDialog(OpenDoc& doc, int sectBlock) : d(doc), sect(sectBlock) {
+        const doc::SectionProps& sp = d.view.sectionProps(sectBlock);
+        w = numText(std::min(sp.pageW, sp.pageH) / 567.0);
+        h = numText(std::max(sp.pageW, sp.pageH) / 567.0);
+        landscape = sp.landscape ? 1 : 0;
+        top = numText(sp.marginT / 567.0);
+        bottom = numText(sp.marginB / 567.0);
+        left = numText(sp.marginL / 567.0);
+        right = numText(sp.marginR / 567.0);
+        sections = d.view.sectionCount();
+        all = sections == 1;
+    }
+    float width() const override { return 600; }
+    float height(App&) const override {
+        return 62 + (24 + 32 + 10 + 30 + 18) + (24 + 32 + 18) + (24 + 30 + 10 + 30 + 18) + (sections > 1 ? 30 : 0) + 14 + theme::buttonH + 24;
+    }
+    void draw(App& a, Ctx& c, const Rect& r) override {
+        Gfx& g = a.gfx;
+        float L = r.x + 28, W = r.w - 56, y = r.y + 20;
+        std::wstring title = tr(S::PageTitle);
+        if (sections > 1) {
+            int idx = 1;
+            const auto& bl = d.doc.blocks;
+            for (int i = 0; i < (int)bl.size() && i <= sect; ++i) if (bl[(size_t)i].kind == doc::BlockKind::SectionBreak) ++idx;
+            std::wstring part = tr(S::HfSection);
+            for (const std::wstring& v : {std::to_wstring(idx), std::to_wstring(sections)}) {
+                size_t k = part.find(L"%s");
+                if (k != std::wstring::npos) part.replace(k, 2, v);
+            }
+            title += L"  \u00B7  " + part;
+        }
+        g.text(title, {L, y, W, 28}, Font::Subtitle, snow1);
+        y += 42;
+        FieldOpts fo;
+        fo.maxLen = 6;
+        auto num = [&](const char* key, S label, float x, std::wstring& text) {
+            float lw = g.measure(tr(label), Font::Body) + 8;
+            g.text(tr(label), {x, y, lw, 30}, Font::Body, snow2);
+            textField(c, makeId(key), {x + lw, y, 64, 30}, text, L"0", fo);
+            return x + lw + 64 + 18;
+        };
+        // paper: the usual sizes, or any other by its sides
+        g.text(tr(S::PagePaper), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        {
+            const int n = (int)std::size(kPapers);
+            std::vector<std::wstring> items;
+            int sel = n;
+            double cw = 0, ch = 0;
+            bool ok = readNum(w, cw) && readNum(h, ch);
+            for (int i = 0; i < n; ++i) {
+                items.push_back(kPapers[i].name);
+                if (ok && std::abs(cw * 567 - kPapers[i].w) < 15 && std::abs(ch * 567 - kPapers[i].h) < 15) sel = i;
+            }
+            items.push_back(tr(S::PageOther));
+            int pick = segmented(c, makeId("page-paper"), {L, y, W, 32}, items, sel);
+            if (pick != sel && pick < n) {
+                w = numText(kPapers[pick].w / 567.0);
+                h = numText(kPapers[pick].h / 567.0);
+            }
+            if (pick != sel && pick == n) c.requestFocus(makeId("page-w"));
+        }
+        y += 32 + 10;
+        {
+            float lw = g.measure(tr(S::PageSize), Font::Body) + 10;
+            g.text(tr(S::PageSize), {L, y, lw, 30}, Font::Body, snow2);
+            textField(c, makeId("page-w"), {L + lw, y, 64, 30}, w, L"21", fo);
+            g.text(L"\u00D7", {L + lw + 64, y, 22, 30}, Font::Body, snow3, Align::Center);
+            textField(c, makeId("page-h"), {L + lw + 86, y, 64, 30}, h, L"29,7", fo);
+        }
+        y += 30 + 18;
+        g.text(tr(S::PageOrient), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        landscape = segmented(c, makeId("page-orient"), {L, y, 300, 32}, {tr(S::PagePortrait), tr(S::PageLandscape)}, landscape);
+        y += 32 + 18;
+        g.text(tr(S::PageMargins), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        {
+            float x = num("page-mt", S::PageTop, L, top);
+            x = num("page-mb", S::PageBottom, x, bottom);
+            x = num("page-ml", S::PageLeft, x, left);
+            num("page-mr", S::PageRight, x, right);
+        }
+        y += 30 + 10;
+        {
+            // ready sets; the GOST one is what Russian business documents use (GOST R 7.0.97)
+            struct Set { const char* id; S label; double t, b, l, r; };
+            const Set sets[] = {{"n", S::PageMNormal, 2, 2, 2, 2}, {"w", S::PageMNarrow, 1.27, 1.27, 1.27, 1.27}, {"g", S::PageMGost, 2, 2, 3, 1}};
+            float x = L;
+            for (const Set& s : sets) {
+                float bw = buttonWidth(c, tr(s.label));
+                if (button(c, makeId("page-set", makeId(s.id)), {x, y, bw, 30}, tr(s.label), Btn::Ghost)) {
+                    top = numText(s.t);
+                    bottom = numText(s.b);
+                    left = numText(s.l);
+                    right = numText(s.r);
+                }
+                x += bw + 6;
+            }
+        }
+        y += 30 + 18;
+        if (sections > 1) {
+            checkbox(c, makeId("page-all"), {L, y, W, 22}, all, trf(S::HfAllSections, std::to_wstring(sections)));
+            y += 30;
+        }
+        float by = r.b() - 24 - theme::buttonH;
+        float aw = buttonWidth(c, tr(S::HfApply)), cw = buttonWidth(c, tr(S::Cancel));
+        if (button(c, makeId("page-cancel"), {r.r() - 28 - aw - 10 - cw, by, cw, theme::buttonH}, tr(S::Cancel), Btn::Secondary)) done = true;
+        if (button(c, makeId("page-apply"), {r.r() - 28 - aw, by, aw, theme::buttonH}, tr(S::HfApply), Btn::Primary) || c.consumeKey(VK_RETURN)) {
+            doc::SectionProps cur = d.view.sectionProps(sect);
+            auto tw = [](const std::wstring& s, double lo, double hi, int32_t keep) {
+                double x = 0;
+                return readNum(s, x) ? (int32_t)std::lround(std::clamp(x, lo, hi) * 567) : keep;
+            };
+            int32_t pw = tw(w, 5, 100, std::min(cur.pageW, cur.pageH)), ph = tw(h, 5, 100, std::max(cur.pageW, cur.pageH));
+            if (pw > ph) std::swap(pw, ph);
+            bool land = landscape == 1;
+            // the text keeps at least 3 cm in each direction, whatever the margins say
+            int32_t pageWide = land ? ph : pw, pageTall = land ? pw : ph;
+            int32_t maxSide = std::max(0, (pageWide - 1701) / 2), maxTop = std::max(0, (pageTall - 1701) / 2);
+            int32_t mt = std::min(tw(top, 0, 50, cur.marginT), maxTop), mb = std::min(tw(bottom, 0, 50, cur.marginB), maxTop);
+            int32_t ml = std::min(tw(left, 0, 50, cur.marginL), maxSide), mr = std::min(tw(right, 0, 50, cur.marginR), maxSide);
+            OpenDoc* od = &d;
+            int sb = sect;
+            bool al = all;
+            done = true;
+            a.later([od, sb, al, pw, ph, land, mt, mb, ml, mr] {
+                od->view.editSections(sb, al, [&](doc::SectionProps& sp) {
+                    sp.pageW = pw;
+                    sp.pageH = ph;
+                    sp.landscape = land;
+                    sp.marginT = mt;
+                    sp.marginB = mb;
+                    sp.marginL = ml;
+                    sp.marginR = mr;
+                });
+            });
+        }
+    }
+};
+
 // Headers and footers (ADR-0013): one paragraph-like text at the top and bottom of every page plus page numbers.
+// "{PAGE}" and "{PAGES}" in the text are the page number and the number of pages ("Page 3 of 12").
 struct HeaderFooterDialog : Dialog {
     OpenDoc& d;
     int sect;
     int sections;
     std::wstring header, footer;
+    int headerAlign = 1, footerAlign = 1;   // 0 left, 1 centre, 2 right
     int pn = 0;
     bool firstDiff = false, all = true;
     int64_t color = -1;
@@ -561,16 +881,57 @@ struct HeaderFooterDialog : Dialog {
         const doc::SectionProps& sp = d.view.sectionProps(sectBlock);
         header = wideOf(sp.header);
         footer = wideOf(sp.footer);
+        headerAlign = std::clamp((int)sp.headerAlign, 0, 2);
+        footerAlign = std::clamp((int)sp.footerAlign, 0, 2);
         pn = std::clamp((int)sp.pageNumbers, 0, 3);
         firstDiff = sp.firstDifferent;
         color = sp.hfColor;
         sections = d.view.sectionCount();
         all = sections == 1;
     }
-    float width() const override { return 560; }
+    static constexpr float kToolsH = 6 + 30 + 6 + 26;   // under a text field: the buttons row and the preview line
+    float width() const override { return 640; }
     float height(App& a) const override {
         float intro = a.gfx.wrappedHeight(tr(S::HfIntro), Font::Caption, width() - 56);
-        return 70 + intro + 18 + 22 + areaH1 + 18 + 22 + areaH2 + 22 + 22 + 34 + 16 + 24 + 34 + 12 + 26 + (sections > 1 ? 30 : 0) + 30 + theme::buttonH + 24;
+        return 70 + intro + 18 + 22 + areaH1 + kToolsH + 16 + 22 + areaH2 + kToolsH + 20 + 22 + 34 + 16 + 24 + 34 + 12 + 26 + (sections > 1 ? 30 : 0) + 30 +
+               theme::buttonH + 24;
+    }
+    // Under a text field: buttons that put a page field at the caret, the alignment, and a line that shows the result.
+    void tools(App& a, Ctx& c, Id area, const char* key, float L, float W, float& y, std::wstring& text, int& align) {
+        Gfx& g = a.gfx;
+        y += 6;
+        auto insert = [&](const std::wstring& what) {
+            EditState& st = c.edit(area);
+            int n = (int)text.size();
+            int from = std::clamp(std::min(st.caret, st.anchor), 0, n), to = std::clamp(std::max(st.caret, st.anchor), 0, n);
+            if (c.focus != area) from = to = n;   // the field was not in use: add at the end
+            std::wstring w = what;
+            if (from > 0 && text[(size_t)from - 1] != L' ' && text[(size_t)from - 1] != L'\n') w = L" " + w;
+            text.replace((size_t)from, (size_t)(to - from), w);
+            st.caret = st.anchor = from + (int)w.size();
+            c.focus = area;
+        };
+        float x = L;
+        struct Ins { const char* id; S label; std::wstring text; };
+        const Ins ins[] = {{"p", S::HfInsPage, wideOf(doc::kPageField)}, {"n", S::HfInsPages, wideOf(doc::kPagesField)}, {"x", S::HfInsXofY, tr(S::HfXofYText)}};
+        for (const Ins& i : ins) {
+            float bw = buttonWidth(c, tr(i.label));
+            if (button(c, makeId(key, makeId(i.id)), {x, y, bw, 30}, tr(i.label), Btn::Ghost)) insert(i.text);
+            x += bw + 6;
+        }
+        float sw = std::min(250.0f, L + W - x - 8);
+        std::vector<std::wstring> als{tr(S::HfAlignLeft), tr(S::HfAlignCenter), tr(S::HfAlignRight)};
+        align = segmented(c, makeId(key, makeId("align")), {L + W - sw, y, sw, 30}, als, align);
+        y += 30 + 6;
+        // how it will look: the fields filled in, at the side it is aligned to
+        Rect box{L, y, W, 26};
+        g.fillRound(box, 6, night2);
+        Text shown = doc::expandPageFields(toText(text), 1, std::max(1, d.view.pageCount()));
+        for (auto& ch : shown) if (ch == u'\n') ch = u' ';
+        ui::Align al = align == 0 ? ui::Align::Left : align == 2 ? ui::Align::Right : ui::Align::Center;
+        if (shown.empty()) g.text(tr(S::HfPreviewEmpty), {box.x + 12, box.y, box.w - 24, box.h}, Font::Caption, snow3, al);
+        else g.text(wideOf(shown), {box.x + 12, box.y, box.w - 24, box.h}, Font::Caption, snow2, al);
+        y += 26;
     }
     static Text toText(const std::wstring& w) {
         Text t = textOfWide(w);
@@ -625,11 +986,15 @@ struct HeaderFooterDialog : Dialog {
         g.text(tr(S::HfHeader), {L, y, W, 20}, Font::BodyStrong, snow2);
         y += 24;
         areaH1 = textArea(c, hid, {L, y, W, 58}, header, tr(S::HfHeaderPh), ao).height;
-        y += areaH1 + 18;
+        y += areaH1;
+        tools(a, c, hid, "hf-h", L, W, y, header, headerAlign);
+        y += 16;
         g.text(tr(S::HfFooter), {L, y, W, 20}, Font::BodyStrong, snow2);
         y += 24;
         areaH2 = textArea(c, fid, {L, y, W, 58}, footer, tr(S::HfFooterPh), ao).height;
-        y += areaH2 + 22;
+        y += areaH2;
+        tools(a, c, fid, "hf-f", L, W, y, footer, footerAlign);
+        y += 20;
         g.text(tr(S::HfPageNumbers), {L, y, W, 20}, Font::BodyStrong, snow2);
         y += 24;
         std::vector<std::wstring> pns{tr(S::HfPnNone), tr(S::HfPnBottomCenter), tr(S::HfPnBottomRight), tr(S::HfPnTopRight)};
@@ -660,6 +1025,7 @@ struct HeaderFooterDialog : Dialog {
         if (button(c, makeId("hf-clear"), {L, by, clw, theme::buttonH}, tr(S::HfClear), Btn::Ghost)) {
             header.clear();
             footer.clear();
+            headerAlign = footerAlign = 1;
             pn = 0;
             firstDiff = false;
             color = -1;
@@ -672,14 +1038,26 @@ struct HeaderFooterDialog : Dialog {
             bool fd = firstDiff, al = all;
             int sb = sect;
             int64_t col = color;
+            int8_t ha = (int8_t)headerAlign, fa = (int8_t)footerAlign;
             done = true;
-            a.later([od, sb, al, h, f, p, fd, col] { od->view.setHeaderFooter(sb, al, h, f, p, fd, col); });
+            a.later([od, sb, al, h, f, p, fd, col, ha, fa] { od->view.setHeaderFooter(sb, al, h, f, p, fd, col, ha, fa); });
         }
     }
 };
 }  // namespace
 
+std::wstring lineSpacingLabel(int percent) {
+    wchar_t b[16];
+    swprintf(b, 16, percent % 10 ? L"%.2f" : L"%.1f", percent / 100.0);
+    std::wstring s = b;
+    if (lang() == Lang::Ru)
+        for (auto& ch : s) if (ch == L'.') ch = L',';
+    return s;
+}
+
 std::unique_ptr<Dialog> makeTableDialog(App&, OpenDoc& d) { return std::make_unique<TableDialog>(d); }
+std::unique_ptr<Dialog> makeParagraphDialog(App&, OpenDoc& d) { return std::make_unique<ParagraphDialog>(d); }
+std::unique_ptr<Dialog> makePageSetupDialog(App&, OpenDoc& d, int sectBlock) { return std::make_unique<PageSetupDialog>(d, sectBlock); }
 std::unique_ptr<Dialog> makeHeaderFooterDialog(App&, OpenDoc& d, int sectBlock, bool focusFooter) {
     return std::make_unique<HeaderFooterDialog>(d, sectBlock, focusFooter);
 }

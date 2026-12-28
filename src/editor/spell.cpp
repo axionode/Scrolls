@@ -300,6 +300,7 @@ const std::vector<SpellRange>& Speller::check(const doc::Block& b) {
             char32_t c2 = codePointAt(t, e, &l2);
             if (isLetter(c2)) { lnk |= link[e]; e += (size_t)l2; continue; }
             if (isDigit16(t[e])) { digits = true; e++; continue; }
+            if (t[e] == 0x00AD && e > s) { e++; continue; }   // a soft hyphen is inside its word, not a break
             if (isInner(t[e]) && e + 1 < t.size() && e > s) {
                 int l3 = 1;
                 if (isLetter(codePointAt(t, e + 1, &l3))) { e++; continue; }
@@ -307,12 +308,17 @@ const std::vector<SpellRange>& Speller::check(const doc::Block& b) {
             break;
         }
         i = e;
+        while (e > s && t[e - 1] == 0x00AD) --e;
         size_t n = e - s;
         if (digits || lnk || n < 2) continue;
         // e-mail, web addresses and file names: neighbours give them away
         if (s > 0 && (t[s - 1] == u'@' || t[s - 1] == u'/' || t[s - 1] == u'\\' || t[s - 1] == u'.' || t[s - 1] == u'_')) continue;
         if (e < t.size() && (t[e] == u'@' || t[e] == u'_' || t[e] == u'/' || t[e] == u'\\' || ((t[e] == u'.' || t[e] == u':') && e + 1 < t.size() && isLetter(t[e + 1])))) continue;
         Text w = t.substr(s, n);
+        // soft hyphens (places where a word may be split at the end of a line) are not letters of the word:
+        // with them every such word of an imported document was underlined as a mistake
+        w.erase(std::remove(w.begin(), w.end(), (char16_t)0x00AD), w.end());
+        if (w.size() < 2) continue;
         bool allUpper = true;
         int letters = 0;
         for (char16_t ch : w) if (isLetter(ch)) { ++letters; if (!isUpper(ch)) allUpper = false; }
@@ -337,7 +343,7 @@ bool spellWordAt(const Text& t, int pos, int& s, int& e) {
     if (t.empty()) return false;
     int n = (int)t.size();
     pos = std::clamp(pos, 0, n);
-    auto letterAt = [&](int k) { return k >= 0 && k < n && isLetter(codePointAt(t, (size_t)k)); };
+    auto letterAt = [&](int k) { return k >= 0 && k < n && (isLetter(codePointAt(t, (size_t)k)) || (t[(size_t)k] == 0x00AD && k > 0 && k + 1 < n)); };
     auto lowAt = [&](int k) { return k >= 0 && k < n && isLowSurrogate(t[(size_t)k]); };
     int p = pos;
     if (!letterAt(p) && letterAt(p - 1)) p = p - 1;

@@ -241,6 +241,37 @@ void App::drawEditor(const Rect& area) {
             }))
             v.setAlign((doc::Align)a);
     }
+    // line spacing: the usual values, then the window with everything about the paragraph
+    if (room(30)) {
+        Rect r{x, cy - 15, 30, 30};
+        Id id = makeId("tb-ls");
+        const int n = (int)std::size(kLineSpacings);
+        if (hoverArea(ctx, id, r, radiusS, night3)) {
+            std::vector<DropItem> items;
+            int cur = -1;
+            for (int i = 0; i < n; ++i) {
+                items.push_back({lineSpacingLabel(kLineSpacings[i])});
+                if (cb && rp.lineSpacing == kLineSpacings[i]) cur = i;
+            }
+            items.push_back({tr(S::CmdParagraph)});
+            ctx.openList(id, r, items, cur, 150);
+        }
+        int res;
+        if (ctx.takeListResult(id, res)) {
+            if (res >= 0 && res < n) v.setLineSpacing(kLineSpacings[res]);
+            else if (res == n) runCommand(CmdFmtParagraph);
+        }
+        // three lines and an arrow up and down
+        float lx = r.x + 13, ax = r.x + 8;
+        for (int i = 0; i < 3; ++i) g.line(lx, r.y + 9 + i * 6.0f, r.r() - 6, r.y + 9 + i * 6.0f, snow2, 1.5f);
+        g.line(ax, r.y + 8, ax, r.b() - 8, snow2, 1.2f);
+        g.line(ax - 2.5f, r.y + 10.5f, ax, r.y + 8, snow2, 1.2f);
+        g.line(ax + 2.5f, r.y + 10.5f, ax, r.y + 8, snow2, 1.2f);
+        g.line(ax - 2.5f, r.b() - 10.5f, ax, r.b() - 8, snow2, 1.2f);
+        g.line(ax + 2.5f, r.b() - 10.5f, ax, r.b() - 8, snow2, 1.2f);
+        ctx.tooltip(r, tr(S::TipLineSpacing));
+        x += 32;
+    }
     divider();
     bool bul = cb && cb->list.kind == doc::ListKind::Bullet, num = cb && cb->list.kind == doc::ListKind::Decimal;
     if (ib("tb-bul", Icon::List, bul, tr(S::TipBullets))) v.toggleList(doc::ListKind::Bullet);
@@ -493,6 +524,7 @@ void App::drawEditor(const Rect& area) {
                 for (auto& r : editor::speller().check(*b)) if (r.a <= s0 && e0 <= r.e) { bad = true; s0 = r.a; e0 = r.e; }
                 if (bad) {
                     spellWord_ = b->text.substr((size_t)s0, (size_t)(e0 - s0));
+                    spellWord_.erase(std::remove(spellWord_.begin(), spellWord_.end(), (char16_t)0x00AD), spellWord_.end());   // soft hyphens are not letters
                     spellSuggest_ = editor::speller().suggest(spellWord_, 6);
                     spellBlock_ = v.sel.focus.block;
                     spellA_ = s0;
@@ -535,6 +567,8 @@ void App::drawEditor(const Rect& area) {
         add(S::CmdPaste, CmdPasteClip, Icon::None, L"Ctrl+V");
         add(S::CmdPastePlain, CmdPastePlainClip, Icon::None, L"Ctrl+Shift+V");
         add(S::CmdPasteClean, CmdPasteCleanClip, Icon::Sparkle, nullptr);
+        items.push_back(MenuItem::sep());
+        add(S::CmdParagraph, CmdFmtParagraph, Icon::None, nullptr);
         items.push_back(MenuItem::sep());
         add(S::CmdCleanText, CmdToolCleanText, Icon::Sparkle, L"Ctrl+Alt+T");
         add(S::CmdCleanKeep, CmdToolCleanKeep, Icon::Sparkle, L"Ctrl+Alt+K");

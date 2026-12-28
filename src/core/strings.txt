@@ -42,6 +42,10 @@ CmdImage|Image…|Изображение…
 CmdFacsimile|Facsimile|Факсимиле
 CmdSeparator|Separator line|Разделитель
 CmdPageBreak|Page break|Разрыв страницы
+CmdSpecial|Special character|Специальный знак
+CmdSoftHyphen|Soft hyphen (where a word may break)|Мягкий перенос (где слово можно разорвать)
+CmdNbHyphen|Non-breaking hyphen|Неразрывный дефис
+CmdNbSpace|Non-breaking space|Неразрывный пробел
 CmdBold|Bold|Жирный
 CmdItalic|Italic|Курсив
 CmdUnderline|Underline|Подчёркнутый
@@ -411,12 +415,12 @@ TblDelCol|Delete column|Удалить столбец
 TblDelete|Delete table|Удалить таблицу
 CmdHeaderFooter|Headers, footers and page numbers…|Колонтитулы и номера страниц…
 HfTitle|Headers and footers|Колонтитулы
-HfIntro|Repeated at the top and bottom of every page. Double click a page margin to open this window.|Повторяются вверху и внизу каждой страницы. Это окно открывается и двойным щелчком по полю страницы.
+HfIntro|Repeated at the top and bottom of every page. {PAGE} becomes the page number and {PAGES} the number of pages: the line under each field shows the result. Double click a page margin to open this window.|Повторяются вверху и внизу каждой страницы. Вместо {PAGE} будет номер страницы, вместо {PAGES} число страниц: под каждым полем показано, что получится. Окно открывается и двойным щелчком по полю страницы.
 HfHeader|Header (top of the page)|Верхний колонтитул
 HfFooter|Footer (bottom of the page)|Нижний колонтитул
 HfHeaderPh|For example, company name or document title|Например, название компании или документа
 HfFooterPh|For example, contacts or a confidentiality note|Например, контакты или пометка о конфиденциальности
-HfPageNumbers|Page numbers|Номера страниц
+HfPageNumbers|Separate page number|Отдельный номер страницы
 HfPnNone|None|Нет
 HfPnBottomCenter|Bottom, centered|Внизу по центру
 HfPnBottomRight|Bottom right|Внизу справа
@@ -429,6 +433,48 @@ HfApply|Apply|Применить
 HfTipHeader|Double click to edit the header|Двойной щелчок, чтобы изменить верхний колонтитул
 HfTipFooter|Double click to edit the footer and page numbers|Двойной щелчок, чтобы изменить нижний колонтитул и номера страниц
 HfColor|Text colour|Цвет текста
+HfAlignLeft|Left|Слева
+HfAlignCenter|Center|Центр
+HfAlignRight|Right|Справа
+HfInsPage|Page number|Номер страницы
+HfInsPages|Page count|Всего страниц
+HfInsXofY|Page X of Y|Стр. X из Y
+HfXofYText|Page {PAGE} of {PAGES}|Страница {PAGE} из {PAGES}
+HfPreviewEmpty|Empty|Пусто
+ParaTitle|Paragraph|Абзац
+ParaAlign|Alignment|Выравнивание
+ParaAlignJustify|Justified|По ширине
+ParaIndents|Indents, cm (a first line below zero hangs out to the left)|Отступы, см (первая строка с минусом выступает влево)
+ParaLeft|Left|Слева
+ParaRight|Right|Справа
+ParaFirst|First line|Первая строка
+ParaSpacing|Space around the paragraph, pt|Интервалы до и после абзаца, пт
+ParaBefore|Before|Перед
+ParaAfter|After|После
+ParaLine|Line spacing|Междустрочный интервал
+ParaLineOther|Other|Другой
+ParaLineHint|1 is a single line, 1.5 is one and a half, 2 is double. Any value from 0.5 to 5.|1 это одинарный, 1,5 полуторный, 2 двойной. Можно любое значение от 0,5 до 5.
+ParaKeepNext|Keep with the next paragraph|Не отрывать от следующего абзаца
+ParaKeepLines|Do not split the paragraph between pages|Не разрывать абзац между страницами
+ParaBreakBefore|Start on a new page|Начинать с новой страницы
+ParaReset|As in the style|Как в стиле
+TipLineSpacing|Line spacing and paragraph settings|Междустрочный интервал и параметры абзаца
+CmdLineSpacing|Line spacing|Междустрочный интервал
+PageTitle|Page setup|Параметры страницы
+PagePaper|Paper size|Размер бумаги
+PageOther|Other|Другой
+PageSize|Short and long side, cm|Короткая и длинная сторона, см
+PageOrient|Orientation|Ориентация
+PagePortrait|Portrait|Книжная
+PageLandscape|Landscape|Альбомная
+PageMargins|Margins, cm|Поля, см
+PageTop|Top|Верхнее
+PageBottom|Bottom|Нижнее
+PageLeft|Left|Левое
+PageRight|Right|Правое
+PageMNormal|Normal: 2 cm|Обычные: 2 см
+PageMNarrow|Narrow: 1.27 cm|Узкие: 1,27 см
+PageMGost|GOST: 3 left, 1 right|ГОСТ: слева 3, справа 1
 TipImage|Insert a picture|Вставить изображение
 TipFacsimile|Facsimiles: signatures and stamps|Факсимиле: подписи и печати
 FilterImages|Pictures|Изображения

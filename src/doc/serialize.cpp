@@ -144,6 +144,8 @@ Value sectionToJson(const SectionProps& s) {
     o.set("fd", Value::num(s.footerDist));
     if (!s.header.empty()) o.set("header", Value::str(utf8Of(s.header)));
     if (!s.footer.empty()) o.set("footer", Value::str(utf8Of(s.footer)));
+    if (s.headerAlign != 1) o.set("ha", Value::num(s.headerAlign));
+    if (s.footerAlign != 1) o.set("fa", Value::num(s.footerAlign));
     if (s.pageNumbers) o.set("pn", Value::num(s.pageNumbers));
     if (s.firstDifferent) o.set("first", Value::boolean(true));
     if (s.hfColor >= 0) o.set("hfc", Value::num((double)s.hfColor));
@@ -166,6 +168,8 @@ void sectionFromJson(const Value& o, SectionProps& s) {
     s.footerDist = (int32_t)o.getNum("fd", s.footerDist);
     s.header = textOf(o.getStr("header"));
     s.footer = textOf(o.getStr("footer"));
+    s.headerAlign = (int8_t)std::clamp((int)o.getNum("ha", 1), 0, 2);
+    s.footerAlign = (int8_t)std::clamp((int)o.getNum("fa", 1), 0, 2);
     s.pageNumbers = (int8_t)o.getNum("pn", 0);
     s.firstDifferent = o.getBool("first");
     s.hfColor = (int64_t)o.getNum("hfc", -1);

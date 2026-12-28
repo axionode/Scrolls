@@ -75,7 +75,7 @@ struct OStyle {
     // paragraph
     Align align = Align::Unset;
     int32_t ml = kUnset, mr = kUnset, ti = kUnset, mt = kUnset, mb = kUnset, line = kUnset;
-    int8_t keepNext = -1, breakBefore = -1, breakAfter = -1;
+    int8_t keepNext = -1, keepLines = -1, breakBefore = -1, breakAfter = -1;
     bool borderBottom = false;
     int borderWidth = 0;
     // text
@@ -148,7 +148,7 @@ private:
     std::map<std::string, OStyle> pStyles_, tStyles_, gStyles_;
     std::map<std::string, std::vector<ListKind>> listStyles_;
     std::map<std::string, PageLayout> layouts_;
-    struct Master { std::string layout; Text header, footer; int8_t page = 0; bool firstEmpty = false; int64_t color = -1; };
+    struct Master { std::string layout; Text header, footer; int8_t page = 0, headerAlign = 1, footerAlign = 1; bool firstEmpty = false; int64_t color = -1; };
     std::map<std::string, Master> masters_;
     std::string firstMaster_, curMaster_;
     uint32_t nextList_ = 1, tableId_ = 0;
@@ -181,6 +181,7 @@ private:
                 std::string lh = attr(p, "line-height");
                 if (!lh.empty() && lh.back() == '%') s.line = atoi(lh.c_str());
                 if (attr(p, "keep-with-next") == "always") s.keepNext = 1;
+                if (attr(p, "keep-together") == "always") s.keepLines = 1;
                 if (attr(p, "break-before") == "page") s.breakBefore = 1;
                 if (attr(p, "break-after") == "page") s.breakAfter = 1;
                 std::string bb = attr(p, "border-bottom");
@@ -275,34 +276,40 @@ private:
         }
     }
 
-    Text plainOf(const pugi::xml_node& n, bool& page, int64_t* color) {
-        Text t;
-        std::function<void(const pugi::xml_node&)> walk = [&](const pugi::xml_node& x) {
+    // The paragraphs of a header or footer: plain text, page fields as "{PAGE}" and "{PAGES}".
+    std::vector<HfPara> hfParas(const pugi::xml_node& n, int64_t* color) {
+        std::vector<HfPara> out;
+        std::function<void(const pugi::xml_node&, Text&)> inl = [&](const pugi::xml_node& x, Text& t) {
             for (pugi::xml_node c = x.first_child(); c; c = c.next_sibling()) {
                 if (c.type() == pugi::node_pcdata) { t += textOf(c.value()); continue; }
-                if (is(c, "page-number")) { page = true; continue; }
-                if (is(c, "page-count")) continue;
+                if (is(c, "page-number")) { t += kPageField; continue; }
+                if (is(c, "page-count")) { t += kPagesField; continue; }
                 if (is(c, "s")) { int k = std::max(1, atoi(attr(c, "c").c_str())); t += Text((size_t)k, u' '); continue; }
                 if (is(c, "tab")) { t += u' '; continue; }
                 if (is(c, "line-break")) { t += u'\n'; continue; }
-                if (is(c, "p") || is(c, "h")) {
-                    if (!t.empty()) t += u'\n';
-                    if (color && *color < 0) {
-                        auto it = pStyles_.find(attr(c, "style-name"));
-                        if (it != pStyles_.end() && it->second.color >= 0) *color = it->second.color;
-                    }
-                }
                 if (is(c, "span") && color && *color < 0) {
                     auto it = tStyles_.find(attr(c, "style-name"));
                     if (it != tStyles_.end() && it->second.color >= 0) *color = it->second.color;
                 }
-                walk(c);
+                inl(c, t);
+            }
+        };
+        std::function<void(const pugi::xml_node&)> walk = [&](const pugi::xml_node& x) {
+            for (pugi::xml_node c = x.first_child(); c; c = c.next_sibling()) {
+                if (c.type() != pugi::node_element) continue;
+                if (!is(c, "p") && !is(c, "h")) { walk(c); continue; }
+                HfPara p;
+                auto it = pStyles_.find(attr(c, "style-name"));
+                if (it != pStyles_.end()) {
+                    if (it->second.align != Align::Unset) p.align = it->second.align;
+                    if (color && *color < 0 && it->second.color >= 0) *color = it->second.color;
+                }
+                inl(c, p.text);
+                out.push_back(std::move(p));
             }
         };
         walk(n);
-        while (!t.empty() && (t.back() == u'\n' || t.back() == u' ')) t.pop_back();
-        size_t s = t.find_first_not_of(u" \n");
-        return s == Text::npos ? Text() : t.substr(s);
+        return out;
     }
 
     void masterPages(const pugi::xml_node& n) {
@@ -310,21 +317,14 @@ private:
             if (!is(m, "master-page")) continue;
             Master ms;
             ms.layout = attr(m, "page-layout-name");
-            bool page = false;
-            if (pugi::xml_node h = child(m, "header")) { bool p = false; ms.header = plainOf(h, p, &ms.color); if (p) ms.page = 3; }
-            if (pugi::xml_node f = child(m, "footer")) {
-                bool p = false;
-                ms.footer = plainOf(f, p, &ms.color);
-                if (p && !ms.page) {
-                    // right aligned page number: the footer paragraph style says so
-                    ms.page = 1;
-                    for (pugi::xml_node c = f.first_child(); c; c = c.next_sibling()) {
-                        auto it = pStyles_.find(attr(c, "style-name"));
-                        if (it != pStyles_.end() && it->second.align == Align::Right) ms.page = 2;
-                    }
-                }
-            }
-            (void)page;
+            SectionProps hf;
+            if (pugi::xml_node h = child(m, "header")) applyHeaderFooter(hf, true, hfParas(h, &ms.color));
+            if (pugi::xml_node f = child(m, "footer")) applyHeaderFooter(hf, false, hfParas(f, &ms.color));
+            ms.header = hf.header;
+            ms.footer = hf.footer;
+            ms.headerAlign = hf.headerAlign;
+            ms.footerAlign = hf.footerAlign;
+            ms.page = hf.pageNumbers;
             if (child(m, "header-first") || child(m, "footer-first")) ms.firstEmpty = true;
             std::string name = attr(m, "name");
             masters_[name] = ms;
@@ -341,6 +341,8 @@ private:
         if (l != layouts_.end()) sp = l->second.sp;
         sp.header = m->second.header;
         sp.footer = m->second.footer;
+        sp.headerAlign = m->second.headerAlign;
+        sp.footerAlign = m->second.footerAlign;
         sp.pageNumbers = m->second.page;
         sp.firstDifferent = m->second.firstEmpty;
         if (m->second.color >= 0 && m->second.color != 0) sp.hfColor = m->second.color;
@@ -386,6 +388,7 @@ private:
         take(out.mb, s.mb, kUnset);
         take(out.line, s.line, kUnset);
         take(out.keepNext, s.keepNext, (int8_t)-1);
+        take(out.keepLines, s.keepLines, (int8_t)-1);
         take(out.bold, s.bold, (int8_t)-1);
         take(out.italic, s.italic, (int8_t)-1);
         take(out.underline, s.underline, (int8_t)-1);
@@ -483,6 +486,7 @@ private:
         if (ps.mb != kUnset) b.pf.spaceAfter = ps.mb;
         if (ps.line != kUnset) b.pf.lineSpacing = ps.line;
         if (ps.keepNext == 1) b.pf.keepNext = 1;
+        if (ps.keepLines == 1) b.pf.keepLines = 1;
         if (list) {
             ListKind k = ListKind::Bullet;
             auto it = listStyles_.find(list->style);
@@ -890,7 +894,8 @@ private:
         pp += " fo:margin-right=\"" + cm(rp.indentR) + "\" fo:margin-top=\"" + cm(rp.spaceBefore) + "\" fo:margin-bottom=\"" + cm(rp.spaceAfter) + "\"";
         pp += " fo:line-height=\"" + std::to_string(rp.lineSpacing) + "%\"";
         if (rp.keepNext) pp += " fo:keep-with-next=\"always\"";
-        if (breakBefore && master < 0) pp += " fo:break-before=\"page\"";
+        if (rp.keepLines) pp += " fo:keep-together=\"always\"";
+        if ((breakBefore || rp.pageBreakBefore) && master < 0) pp += " fo:break-before=\"page\"";
         if (rp.shade >= 0) pp += " fo:background-color=\"" + hexColor(st_.themeColors ? (uint32_t)rp.shade : 0xF2F2F2) + "\"";
         if (separator) {
             const char* bt = b.sepKind == 2 ? "1.1pt double" : b.sepKind == 1 ? "1.5pt solid" : "0.5pt solid";
@@ -1165,16 +1170,22 @@ private:
         return o;
     }
 
-    std::string hfXml(const Text& t, int8_t pn, bool header, int64_t color) {
+    std::string hfXml(const Text& t, int8_t pn, bool header, int64_t color, int8_t align) {
         std::string tp = color >= 0 ? " fo:color=\"" + hexColor((uint32_t)color) + "\"" : std::string();
         std::string o;
-        std::string ps = header ? "Header" : "Footer";
+        std::string ps = align == 0 ? "HFLeft" : align == 2 ? "HFRight" : header ? "Header" : "Footer";
         size_t i = 0;
         if (!t.empty())
             while (true) {
                 size_t e = t.find(u'\n', i);
-                o += "<text:p text:style-name=\"" + ps + "\"><text:span text:style-name=\"HF\">" + textXml(t.substr(i, e == Text::npos ? Text::npos : e - i)) +
-                     "</text:span></text:p>";
+                o += "<text:p text:style-name=\"" + ps + "\"><text:span text:style-name=\"HF\">";
+                // "{PAGE}" and "{PAGES}" are real fields in the file
+                for (auto& p : splitPageFields(t.substr(i, e == Text::npos ? Text::npos : e - i))) {
+                    if (p.field == 0) o += textXml(p.text);
+                    else if (p.field == 1) o += "<text:page-number text:select-page=\"current\">1</text:page-number>";
+                    else o += "<text:page-count>1</text:page-count>";
+                }
+                o += "</text:span></text:p>";
                 if (e == Text::npos) break;
                 i = e + 1;
             }
@@ -1207,6 +1218,7 @@ private:
         s += "<style:style style:name=\"Footer\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"><style:paragraph-properties fo:text-align=\"center\" fo:margin-bottom=\"0cm\"/></style:style>";
         s += "<style:style style:name=\"HFCenter\" style:family=\"paragraph\" style:parent-style-name=\"Footer\"><style:paragraph-properties fo:text-align=\"center\"/></style:style>";
         s += "<style:style style:name=\"HFRight\" style:family=\"paragraph\" style:parent-style-name=\"Footer\"><style:paragraph-properties fo:text-align=\"end\"/></style:style>";
+        s += "<style:style style:name=\"HFLeft\" style:family=\"paragraph\" style:parent-style-name=\"Footer\"><style:paragraph-properties fo:text-align=\"start\"/></style:style>";
         s += "</office:styles><office:automatic-styles>";
         // one page layout and master page per section (ADR-0013)
         for (size_t k = 0; k < sections_.size(); ++k) {
@@ -1231,9 +1243,9 @@ private:
             std::string name = k == 0 ? "Standard" : "MP" + std::to_string(k);
             s += "<style:master-page style:name=\"" + name + "\" style:page-layout-name=\"PL" + std::to_string(k) + "\">";
             bool hdr = !sp.header.empty() || sp.pageNumbers == 3, ftr = !sp.footer.empty() || sp.pageNumbers == 1 || sp.pageNumbers == 2;
-            if (hdr) s += "<style:header>" + hfXml(sp.header, sp.pageNumbers, true, sp.hfColor) + "</style:header>";
+            if (hdr) s += "<style:header>" + hfXml(sp.header, sp.pageNumbers, true, sp.hfColor, sp.headerAlign) + "</style:header>";
             if (hdr && sp.firstDifferent) s += "<style:header-first><text:p/></style:header-first>";
-            if (ftr) s += "<style:footer>" + hfXml(sp.footer, sp.pageNumbers, false, sp.hfColor) + "</style:footer>";
+            if (ftr) s += "<style:footer>" + hfXml(sp.footer, sp.pageNumbers, false, sp.hfColor, sp.footerAlign) + "</style:footer>";
             if (ftr && sp.firstDifferent) s += "<style:footer-first><text:p/></style:footer-first>";
             s += "</style:master-page>";
         }

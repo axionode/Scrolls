@@ -332,6 +332,47 @@ std::vector<int> parsePageList(const std::string& s) {
     return out;
 }
 
+const char16_t kPageField[] = u"{PAGE}";
+const char16_t kPagesField[] = u"{PAGES}";
+
+std::vector<HfPiece> splitPageFields(const Text& line) {
+    std::vector<HfPiece> out;
+    const Text page = kPageField, pages = kPagesField;
+    size_t i = 0;
+    Text lit;
+    while (i < line.size()) {
+        int field = 0;
+        size_t len = 0;
+        if (line.compare(i, pages.size(), pages) == 0) { field = 2; len = pages.size(); }
+        else if (line.compare(i, page.size(), page) == 0) { field = 1; len = page.size(); }
+        if (!field) { lit += line[i++]; continue; }
+        if (!lit.empty()) { out.push_back({lit, 0}); lit.clear(); }
+        out.push_back({Text(), field});
+        i += len;
+    }
+    if (!lit.empty()) out.push_back({lit, 0});
+    return out;
+}
+
+bool hasPageField(const Text& t) { return t.find(kPageField) != Text::npos || t.find(kPagesField) != Text::npos; }
+
+Text expandPageFields(const Text& t, int page, int pages) {
+    if (!hasPageField(t)) return t;
+    Text out;
+    size_t i = 0;
+    while (i <= t.size()) {
+        size_t e = t.find(u'\n', i);
+        if (e == Text::npos) e = t.size();
+        for (auto& p : splitPageFields(t.substr(i, e - i))) {
+            if (p.field == 0) out += p.text;
+            else out += textOf(std::to_string(p.field == 1 ? page : pages));
+        }
+        if (e < t.size()) out += u'\n';
+        i = e + 1;
+    }
+    return out;
+}
+
 bool floatOnPage(const Float& f, int page, int count) {
     switch (f.rule) {
         case FloatRule::Here: return false;

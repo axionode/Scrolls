@@ -160,8 +160,8 @@ private:
     PictState pict_;
     std::string fieldInst_;
     std::string infoText_;
-    Text hfText_;
-    bool hfPage_ = false;
+    Text hfText_;                       // the header or footer paragraph being read
+    std::vector<HfPara> hfParas_;       // its finished paragraphs
     ShapeState shape_;
     std::string shapeVal_;
     std::vector<std::pair<size_t, Float>> pendingFloats_;
@@ -354,18 +354,10 @@ private:
     }
 
     void flushHeader(bool header) {
-        Text t = hfText_;
+        hfParas_.push_back({hfText_, pf_.align});
         hfText_.clear();
-        while (!t.empty() && (t.back() == u' ' || t.back() == u'\n')) t.pop_back();
-        while (!t.empty() && (t.front() == u' ' || t.front() == u'\n')) t.erase(0, 1);
-        if (header) {
-            if (!t.empty()) sect_.header = t;
-            if (hfPage_) sect_.pageNumbers = 3;
-        } else {
-            if (!t.empty()) sect_.footer = t;
-            if (hfPage_ && sect_.pageNumbers == 0) sect_.pageNumbers = pf_.align == Align::Right ? 2 : 1;
-        }
-        hfPage_ = false;
+        applyHeaderFooter(sect_, header, hfParas_);
+        hfParas_.clear();
     }
 
     void finishPict(Dest parent) {
@@ -521,8 +513,8 @@ private:
             Dest parent = st_.size() > 1 ? st_[st_.size() - 2].dest : Dest::Normal;
             std::string fi = fieldInst_;
             if (parent == Dest::Header || parent == Dest::Footer) {
-                // a page number field in a header: the number comes from the layout, not from the cached result
-                if (fi.find("PAGE") != std::string::npos && fi.find("NUMPAGES") == std::string::npos) { hfPage_ = true; s.dest = Dest::Skip; }
+                // a page number or page count field in a header: the number comes from the layout, not from the cached result
+                if (int k = pageFieldKind(fi)) { hfText_ += k == 1 ? kPageField : kPagesField; s.dest = Dest::Skip; }
                 else s.dest = parent;
                 return;
             }
@@ -534,8 +526,8 @@ private:
             }
             return;
         }
-        if (w == "header" || w == "headerr") { s.dest = Dest::Header; hfText_.clear(); hfPage_ = false; return; }
-        if (w == "footer" || w == "footerr") { s.dest = Dest::Footer; hfText_.clear(); hfPage_ = false; return; }
+        if (w == "header" || w == "headerr") { s.dest = Dest::Header; hfText_.clear(); hfParas_.clear(); return; }
+        if (w == "footer" || w == "footerr") { s.dest = Dest::Footer; hfText_.clear(); hfParas_.clear(); return; }
         if (w == "shp") { shape_ = {}; shape_.active = true; return; }
         if (w == "shpinst") { s.dest = Dest::ShapeInst; return; }
         if (w == "sn") { s.dest = Dest::ShapeName; shape_.propName.clear(); return; }
@@ -650,7 +642,7 @@ private:
         }
         // paragraphs
         if (w == "par") {
-            if (inHf) { hfText_ += u'\n'; return; }
+            if (inHf) { hfParas_.push_back({hfText_, pf_.align}); hfText_.clear(); return; }
             finishPara(false);
             return;
         }
@@ -740,7 +732,7 @@ private:
         if (w == "rdblquote") { emit(0x201D); return; }
         if (w == "emspace") { emit(0x2003); return; }
         if (w == "enspace") { emit(0x2002); return; }
-        if (w == "chpgn") { if (inHf) hfPage_ = true; return; }
+        if (w == "chpgn") { if (inHf) hfText_ += kPageField; return; }
         if (w == "field") { return; }
         if (w == "object") { res_->report.add("shapes"); return; }
     }
@@ -940,12 +932,12 @@ private:
         bool hdr = !s.header.empty() || s.pageNumbers == 3 || hasAllPageFloats();
         bool ftr = !s.footer.empty() || s.pageNumbers == 1 || s.pageNumbers == 2;
         if (hdr) {
-            o += "{\\header\\pard\\plain\\qc\\fs20" + hfCol + " " + hfText(s.header);
+            o += std::string("{\\header\\pard\\plain") + hfAlign(s.headerAlign) + "\\fs20" + hfCol + " " + hfText(s.header);
             if (s.pageNumbers == 3) o += "\\par\\pard\\qr{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}";
             o += allPageFloats() + "\\par}\r\n";
         }
         if (ftr) {
-            o += "{\\footer\\pard\\plain\\qc\\fs20" + hfCol + " " + hfText(s.footer);
+            o += std::string("{\\footer\\pard\\plain") + hfAlign(s.footerAlign) + "\\fs20" + hfCol + " " + hfText(s.footer);
             if (s.pageNumbers == 1 || s.pageNumbers == 2) o += std::string(s.footer.empty() ? "" : "\\par") + "\\pard" + (s.pageNumbers == 2 ? "\\qr" : "\\qc") +
                                                            "{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}";
             o += "\\par}\r\n";
@@ -957,12 +949,17 @@ private:
         return o;
     }
 
+    static const char* hfAlign(int8_t a) { return a == 0 ? "\\ql" : a == 2 ? "\\qr" : "\\qc"; }
+    // The lines of a header or footer; "{PAGE}" and "{PAGES}" are written as real fields.
     std::string hfText(const Text& t) {
         std::string o;
         size_t i = 0;
         while (true) {
             size_t e = t.find(u'\n', i);
-            o += rtfText(t.substr(i, e == Text::npos ? Text::npos : e - i));
+            for (auto& p : splitPageFields(t.substr(i, e == Text::npos ? Text::npos : e - i))) {
+                if (p.field == 0) o += rtfText(p.text);
+                else o += std::string("{\\field{\\*\\fldinst ") + (p.field == 1 ? "PAGE" : "NUMPAGES") + "}{\\fldrslt 1}}";
+            }
             if (e == Text::npos) break;
             o += "\\par ";
             i = e + 1;

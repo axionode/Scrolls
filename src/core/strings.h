@@ -44,6 +44,10 @@
     X(CmdFacsimile, L"Facsimile", L"Факсимиле") \
     X(CmdSeparator, L"Separator line", L"Разделитель") \
     X(CmdPageBreak, L"Page break", L"Разрыв страницы") \
+    X(CmdSpecial, L"Special character", L"Специальный знак") \
+    X(CmdSoftHyphen, L"Soft hyphen (where a word may break)", L"Мягкий перенос (где слово можно разорвать)") \
+    X(CmdNbHyphen, L"Non-breaking hyphen", L"Неразрывный дефис") \
+    X(CmdNbSpace, L"Non-breaking space", L"Неразрывный пробел") \
     X(CmdBold, L"Bold", L"Жирный") \
     X(CmdItalic, L"Italic", L"Курсив") \
     X(CmdUnderline, L"Underline", L"Подчёркнутый") \
@@ -413,12 +417,12 @@
     X(TblDelete, L"Delete table", L"Удалить таблицу") \
     X(CmdHeaderFooter, L"Headers, footers and page numbers…", L"Колонтитулы и номера страниц…") \
     X(HfTitle, L"Headers and footers", L"Колонтитулы") \
-    X(HfIntro, L"Repeated at the top and bottom of every page. Double click a page margin to open this window.", L"Повторяются вверху и внизу каждой страницы. Это окно открывается и двойным щелчком по полю страницы.") \
+    X(HfIntro, L"Repeated at the top and bottom of every page. {PAGE} becomes the page number and {PAGES} the number of pages: the line under each field shows the result. Double click a page margin to open this window.", L"Повторяются вверху и внизу каждой страницы. Вместо {PAGE} будет номер страницы, вместо {PAGES} число страниц: под каждым полем показано, что получится. Окно открывается и двойным щелчком по полю страницы.") \
     X(HfHeader, L"Header (top of the page)", L"Верхний колонтитул") \
     X(HfFooter, L"Footer (bottom of the page)", L"Нижний колонтитул") \
     X(HfHeaderPh, L"For example, company name or document title", L"Например, название компании или документа") \
     X(HfFooterPh, L"For example, contacts or a confidentiality note", L"Например, контакты или пометка о конфиденциальности") \
-    X(HfPageNumbers, L"Page numbers", L"Номера страниц") \
+    X(HfPageNumbers, L"Separate page number", L"Отдельный номер страницы") \
     X(HfPnNone, L"None", L"Нет") \
     X(HfPnBottomCenter, L"Bottom, centered", L"Внизу по центру") \
     X(HfPnBottomRight, L"Bottom right", L"Внизу справа") \
@@ -431,6 +435,48 @@
     X(HfTipHeader, L"Double click to edit the header", L"Двойной щелчок, чтобы изменить верхний колонтитул") \
     X(HfTipFooter, L"Double click to edit the footer and page numbers", L"Двойной щелчок, чтобы изменить нижний колонтитул и номера страниц") \
     X(HfColor, L"Text colour", L"Цвет текста") \
+    X(HfAlignLeft, L"Left", L"Слева") \
+    X(HfAlignCenter, L"Center", L"Центр") \
+    X(HfAlignRight, L"Right", L"Справа") \
+    X(HfInsPage, L"Page number", L"Номер страницы") \
+    X(HfInsPages, L"Page count", L"Всего страниц") \
+    X(HfInsXofY, L"Page X of Y", L"Стр. X из Y") \
+    X(HfXofYText, L"Page {PAGE} of {PAGES}", L"Страница {PAGE} из {PAGES}") \
+    X(HfPreviewEmpty, L"Empty", L"Пусто") \
+    X(ParaTitle, L"Paragraph", L"Абзац") \
+    X(ParaAlign, L"Alignment", L"Выравнивание") \
+    X(ParaAlignJustify, L"Justified", L"По ширине") \
+    X(ParaIndents, L"Indents, cm (a first line below zero hangs out to the left)", L"Отступы, см (первая строка с минусом выступает влево)") \
+    X(ParaLeft, L"Left", L"Слева") \
+    X(ParaRight, L"Right", L"Справа") \
+    X(ParaFirst, L"First line", L"Первая строка") \
+    X(ParaSpacing, L"Space around the paragraph, pt", L"Интервалы до и после абзаца, пт") \
+    X(ParaBefore, L"Before", L"Перед") \
+    X(ParaAfter, L"After", L"После") \
+    X(ParaLine, L"Line spacing", L"Междустрочный интервал") \
+    X(ParaLineOther, L"Other", L"Другой") \
+    X(ParaLineHint, L"1 is a single line, 1.5 is one and a half, 2 is double. Any value from 0.5 to 5.", L"1 это одинарный, 1,5 полуторный, 2 двойной. Можно любое значение от 0,5 до 5.") \
+    X(ParaKeepNext, L"Keep with the next paragraph", L"Не отрывать от следующего абзаца") \
+    X(ParaKeepLines, L"Do not split the paragraph between pages", L"Не разрывать абзац между страницами") \
+    X(ParaBreakBefore, L"Start on a new page", L"Начинать с новой страницы") \
+    X(ParaReset, L"As in the style", L"Как в стиле") \
+    X(TipLineSpacing, L"Line spacing and paragraph settings", L"Междустрочный интервал и параметры абзаца") \
+    X(CmdLineSpacing, L"Line spacing", L"Междустрочный интервал") \
+    X(PageTitle, L"Page setup", L"Параметры страницы") \
+    X(PagePaper, L"Paper size", L"Размер бумаги") \
+    X(PageOther, L"Other", L"Другой") \
+    X(PageSize, L"Short and long side, cm", L"Короткая и длинная сторона, см") \
+    X(PageOrient, L"Orientation", L"Ориентация") \
+    X(PagePortrait, L"Portrait", L"Книжная") \
+    X(PageLandscape, L"Landscape", L"Альбомная") \
+    X(PageMargins, L"Margins, cm", L"Поля, см") \
+    X(PageTop, L"Top", L"Верхнее") \
+    X(PageBottom, L"Bottom", L"Нижнее") \
+    X(PageLeft, L"Left", L"Левое") \
+    X(PageRight, L"Right", L"Правое") \
+    X(PageMNormal, L"Normal: 2 cm", L"Обычные: 2 см") \
+    X(PageMNarrow, L"Narrow: 1.27 cm", L"Узкие: 1,27 см") \
+    X(PageMGost, L"GOST: 3 left, 1 right", L"ГОСТ: слева 3, справа 1") \
     X(TipImage, L"Insert a picture", L"Вставить изображение") \
     X(TipFacsimile, L"Facsimiles: signatures and stamps", L"Факсимиле: подписи и печати") \
     X(FilterImages, L"Pictures", L"Изображения") \

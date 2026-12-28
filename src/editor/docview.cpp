@@ -250,6 +250,75 @@ ID2D1SolidColorBrush* DocView::brushFor(ui::Gfx& g, uint32_t c, float a) {
 
 // ---------------------------------------------------------------- layout
 
+namespace {
+
+// Justified text the way word processors set it: only the spaces of a line stretch. DirectWrite's own
+// justification also pulls apart the letters of a line that has few spaces ("э л е к т р о"), which no
+// document should show. `reserve` is the room a line keeps at its right end for the hyphen drawn there.
+// Returns false when the lines came out differently: the caller then falls back to DirectWrite.
+bool justifyLines(IDWriteTextLayout* lay, const std::wstring& text, std::vector<DWRITE_LINE_METRICS>& lm, float width,
+                  const std::vector<float>& reserve) {
+    ComPtr<IDWriteTextLayout1> l1;
+    if (FAILED(lay->QueryInterface(IID_PPV_ARGS(&l1)))) return false;
+    UINT32 nc = 0;
+    lay->GetClusterMetrics(nullptr, 0, &nc);
+    std::vector<DWRITE_CLUSTER_METRICS> cm(nc);
+    if (nc && FAILED(lay->GetClusterMetrics(cm.data(), nc, &nc))) return false;
+    std::vector<float> adv(text.size(), 0);   // the advance of a cluster sits on its first position
+    {
+        size_t p = 0;
+        for (auto& c : cm) {
+            if (p < adv.size()) adv[p] = c.width;
+            p += c.length;
+        }
+    }
+    bool any = false;
+    uint32_t pos = 0;
+    for (size_t k = 0; k + 1 < lm.size(); ++k) {   // the last line of a paragraph stays as typed
+        uint32_t a = pos, e = std::min<uint32_t>(pos + lm[k].length, (uint32_t)text.size());
+        pos = e;
+        uint32_t ce = e;
+        while (ce > a && text[ce - 1] == L' ') --ce;
+        if (ce <= a) continue;
+        wchar_t last = text[ce - 1];
+        if (last == 0x2028 || last == L'\n' || last == L'\r' || last == 0x000B) continue;   // a manual line break ends the line as it is
+        uint32_t from = a;
+        for (uint32_t q = a; q < ce; ++q)
+            if (text[q] == L'\t') from = q + 1;                                             // only what follows the last tab stretches
+        float lw = 0;
+        for (uint32_t q = a; q < ce; ++q) lw += adv[q];
+        std::vector<uint32_t> gaps;
+        bool word = false;
+        for (uint32_t q = from; q < ce; ++q) {
+            wchar_t c = text[q];
+            if (c == L' ' || c == 0x00A0) { if (word) gaps.push_back(q); }
+            else word = true;
+        }
+        if (gaps.empty()) continue;
+        float per = (width - lw - (k < reserve.size() ? reserve[k] : 0) - 0.5f) / (float)gaps.size();
+        per = std::max(per, -0.25f * adv[gaps.front()]);    // a little tighter when the hyphen needs the room, never glued
+        if (std::fabs(per) < 0.01f) continue;
+        for (uint32_t q : gaps) l1->SetCharacterSpacing(0, per, 0, {q, 1});
+        any = true;
+    }
+    if (!any) return true;
+    // stretching must not move a word to another line
+    UINT32 n = 0;
+    lay->GetLineMetrics(nullptr, 0, &n);
+    std::vector<DWRITE_LINE_METRICS> now(n);
+    if (n) lay->GetLineMetrics(now.data(), n, &n);
+    bool same = now.size() == lm.size();
+    for (size_t k = 0; same && k < now.size(); ++k) same = now[k].length == lm[k].length;
+    if (!same) {
+        l1->SetCharacterSpacing(0, 0, 0, {0, (UINT32)text.size()});
+        return false;
+    }
+    lm = now;
+    return true;
+}
+
+}  // namespace
+
 ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
     const Block& b = doc_->blocks[(size_t)i];
     ParaLayout& L = cache_[b.id];
@@ -277,13 +346,20 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
     L.before = tw(rp.spaceBefore);
     L.after = tw(rp.spaceAfter);
     L.keepNext = rp.keepNext;
+    L.keepLines = rp.keepLines;
     L.pageBreakBefore = rp.pageBreakBefore;
     L.shade = rp.shade;
+    L.hyphens.clear();
     float w = std::max(24.0f, width - L.indentL - L.indentR);
     ResolvedChar base = resolveChar(profile_, b.style, CharFmt{});
     std::wstring text = wideOf(b.text);
     L.pre = 0;
-    if (rp.firstLine > 0 && !text.empty()) { text.insert(text.begin(), L'\xFFFC'); L.pre = 1; }
+    // First line: an indent is a spacer in front of the text. A hanging first line (negative) of a plain paragraph is
+    // the same spacer with a negative width: the line starts to the left of the others and gets that much more room.
+    float firstX = tw(rp.firstLine);
+    if (b.list.kind != ListKind::None && firstX < 0) firstX = 0;
+    firstX = std::max(firstX, -L.indentL);
+    if (std::fabs(firstX) > 0.01f && !text.empty()) { text.insert(text.begin(), L'\xFFFC'); L.pre = 1; }
     IDWriteTextFormat* fmt = formatFor(wideOf(textOf(base.font)), pt20(base.size), base.bold, base.italic);
     Fonts& F = fonts();
     if (!fmt || !F.factory()) return L;
@@ -292,8 +368,7 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
     DWRITE_TEXT_ALIGNMENT al = DWRITE_TEXT_ALIGNMENT_LEADING;
     if (rp.align == Align::Center) al = DWRITE_TEXT_ALIGNMENT_CENTER;
     else if (rp.align == Align::Right) al = DWRITE_TEXT_ALIGNMENT_TRAILING;
-    else if (rp.align == Align::Justify) al = DWRITE_TEXT_ALIGNMENT_JUSTIFIED;
-    lay->SetTextAlignment(al);
+    lay->SetTextAlignment(al);   // justified text starts left aligned: justifyLines() below stretches its spaces
     if (rp.lineSpacing > 0 && rp.lineSpacing != 100) {
         ComPtr<IDWriteTextLayout3> l3;
         if (SUCCEEDED(L.layout.As(&l3))) {
@@ -308,7 +383,7 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
         }
     }
     if (L.pre) {
-        Spacer* sp = new Spacer(tw(rp.firstLine));
+        Spacer* sp = new Spacer(firstX);
         lay->SetInlineObject(sp, {0, 1});
         sp->Release();
     }
@@ -348,10 +423,70 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
             }
         }
     }
+    // One font and one size in the whole paragraph: every line gets the height of that font. Without this a
+    // character the font lacks (a non-breaking hyphen, an arrow, an emoji) comes from another font and makes
+    // its line taller than its neighbours, so the spacing of a plain paragraph jumps from line to line.
+    {
+        bool plain = b.text.find(kObject) == Text::npos;
+        for (auto& r : b.runs) {
+            if (!plain) break;
+            ResolvedChar rc = resolveChar(profile_, b.style, r.fmt);
+            if (rc.font != base.font || rc.size != base.size || r.fmt.img) plain = false;
+        }
+        ComPtr<IDWriteTextLayout3> l3;
+        ComPtr<IDWriteTextLayout> probe;
+        if (plain && SUCCEEDED(L.layout.As(&l3)) && SUCCEEDED(F.factory()->CreateTextLayout(L"x", 1, fmt, 1000, 1000, &probe))) {
+            DWRITE_LINE_SPACING ls{};
+            ComPtr<IDWriteTextLayout3> p3;
+            if (SUCCEEDED(probe.As(&p3)) && SUCCEEDED(l3->GetLineSpacing(&ls))) p3->SetLineSpacing(&ls);   // the same spacing as the paragraph
+            DWRITE_LINE_METRICS one{};
+            UINT32 got = 0;
+            if (SUCCEEDED(probe->GetLineMetrics(&one, 1, &got)) && got == 1 && one.height > 0) {
+                ls.method = DWRITE_LINE_SPACING_METHOD_UNIFORM;
+                ls.height = one.height;
+                ls.baseline = one.baseline;
+                ls.leadingBefore = 0;
+                l3->SetLineSpacing(&ls);
+            }
+        }
+    }
     UINT32 n = 0;
     lay->GetLineMetrics(nullptr, 0, &n);
     std::vector<DWRITE_LINE_METRICS> lm(n);
     if (n) lay->GetLineMetrics(lm.data(), n, &n);
+    // A line that breaks at a soft hyphen gets a visible hyphen (drawPage draws it after the last letter).
+    std::vector<float> reserve(lm.size(), 0);
+    if (text.find(L'\x00AD') != std::wstring::npos) {
+        uint32_t at = 0;
+        for (size_t k = 0; k + 1 < lm.size(); ++k) {
+            at += lm[k].length;
+            uint32_t e = std::min<uint32_t>(at, (uint32_t)text.size());
+            while (e > 0 && text[e - 1] == L' ') --e;
+            if (e == 0 || text[e - 1] != 0x00AD) continue;
+            // the font and colour of the letter before it
+            int model = (int)e - 1 - L.pre, run0 = 0;
+            ResolvedChar rc = base;
+            const CharFmt* cf = nullptr;
+            for (auto& r : b.runs) {
+                if (model - 1 < run0 + r.len) { rc = resolveChar(profile_, b.style, r.fmt); cf = &r.fmt; break; }
+                run0 += r.len;
+            }
+            ParaLayout::LineHyphen hy;
+            hy.line = (int)k;
+            hy.pos = e - 1;
+            hy.tf = formatFor(familyFor(rc.font, base.font), pt20(rc.size), rc.bold, rc.italic);
+            hy.color = (dark && cf && cf->color >= 0) ? readableOn(profile_.paper, rc.color) : rc.color;
+            if (!hy.tf) continue;
+            ComPtr<IDWriteTextLayout> hl;
+            if (FAILED(F.factory()->CreateTextLayout(L"-", 1, hy.tf, 200, 200, &hl))) continue;
+            DWRITE_TEXT_METRICS hm{};
+            hl->GetMetrics(&hm);
+            hy.w = hm.widthIncludingTrailingWhitespace;
+            reserve[k] = hy.w;
+            L.hyphens.push_back(hy);
+        }
+    }
+    if (rp.align == Align::Justify && lm.size() > 1 && !justifyLines(lay, text, lm, w, reserve)) lay->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_JUSTIFIED);
     float y = 0;
     uint32_t pos = 0;
     for (auto& m : lm) {
@@ -393,9 +528,13 @@ void DocView::paginate(ui::Gfx& g) {
         if (!(sect.firstDifferent && firstOfSection)) {
             float contentW = p.w - p.mL - p.mR, gap = 6;
             float hh = 0, fh = 0;
-            if (!sect.header.empty()) hh = hfTextHeight(wideOf(sect.header), contentW);
-            else if (sect.pageNumbers == 3) hh = hfTextHeight(L"1", contentW);
-            if (!sect.footer.empty()) fh = hfTextHeight(wideOf(sect.footer), contentW);
+            // page fields are measured with a wide sample: the real count is known only after pagination
+            if (!sect.header.empty()) hh = hfTextHeight(wideOf(expandPageFields(sect.header, 888, 888)), contentW);
+            if (sect.pageNumbers == 3) {
+                float one = hfTextHeight(L"1", contentW);
+                hh = (hh > 0 && sect.headerAlign == 2) ? hh + one : std::max(hh, one);   // the number goes under a right header
+            }
+            if (!sect.footer.empty()) fh = hfTextHeight(wideOf(expandPageFields(sect.footer, 888, 888)), contentW);
             else if (sect.pageNumbers == 1 || sect.pageNumbers == 2) fh = hfTextHeight(L"1", contentW);
             if (hh > 0) p.mT = std::max(p.mT, tw(sect.headerDist) + hh + gap);
             if (fh > 0) p.mB = std::max(p.mB, tw(sect.footerDist) + fh + gap);
@@ -523,6 +662,12 @@ void DocView::paginate(ui::Gfx& g) {
             float need = L.before + L.textH + L.after + NX.before;
             for (size_t k = 0; k < NX.lineH.size() && k < 2; ++k) need += NX.lineH[k];
             if (y + need > bottom && need < bottom - P->mT) { newPage(); P = &pages_.back(); bottom = P->h - P->mB; }
+        }
+        // keep lines together: a paragraph that fits on a page but not in the room left on this one moves whole
+        if (L.keepLines && y > P->mT + 0.5f && y + L.before + L.textH > bottom + 0.01f && L.textH <= bottom - P->mT) {
+            newPage();
+            P = &pages_.back();
+            bottom = P->h - P->mB;
         }
         bool atTop = y <= P->mT + 0.5f;
         y += atTop ? 0 : L.before;
@@ -1074,6 +1219,7 @@ void DocView::setStyle(StyleId s) {
 }
 void DocView::setAlign(Align a) { apply(editParagraphs(*doc_, sel, [&](Block& b) { b.pf.align = a; })); }
 void DocView::setLineSpacing(int percent) { apply(editParagraphs(*doc_, sel, [&](Block& b) { b.pf.lineSpacing = percent; })); }
+void DocView::setParaFmt(const std::function<void(Block&)>& fn) { apply(editParagraphs(*doc_, sel, fn)); }
 
 void DocView::toggleList(ListKind k) {
     Pos a = clampPos(*doc_, sel.start());
@@ -1362,19 +1508,27 @@ void DocView::handleKeys(ui::Ctx& c) {
                 case 'B': if (!alt) toggleChar(&CharFmt::bold); else used = false; break;
                 case 'I': if (!alt) toggleChar(&CharFmt::italic); else used = false; break;
                 case 'U': if (!alt) toggleChar(&CharFmt::underline); else used = false; break;
-                case '5': if (shift) toggleChar(&CharFmt::strike); else used = false; break;
+                case '5': if (shift) toggleChar(&CharFmt::strike); else if (!alt) setLineSpacing(150); else used = false; break;
                 case 'L': if (!alt && !shift) setAlign(Align::Left); else used = false; break;
                 case 'E': if (!alt && !shift) setAlign(Align::Center); else used = false; break;
                 case 'R': if (!alt && !shift) setAlign(Align::Right); else used = false; break;
                 case 'J': if (!alt && !shift) setAlign(Align::Justify); else used = false; break;
-                case '1': if (alt && !altGr) setStyle(StyleId::H1); else used = false; break;
-                case '2': if (alt && !altGr) setStyle(StyleId::H2); else used = false; break;
+                // line spacing as in Word: Ctrl+1 single, Ctrl+5 one and a half, Ctrl+2 double
+                case '1': if (alt && !altGr) setStyle(StyleId::H1); else if (!alt && !shift) setLineSpacing(100); else used = false; break;
+                case '2': if (alt && !altGr) setStyle(StyleId::H2); else if (!alt && !shift) setLineSpacing(200); else used = false; break;
                 case '3': if (alt && !altGr) setStyle(StyleId::H3); else used = false; break;
                 case 'N': if (shift && !alt) setStyle(StyleId::Normal); else used = false; break;
-                case VK_SPACE: if (!alt && !shift) clearCharFormatting(); else used = false; break;
+                // Ctrl+Shift+Space: a space that keeps the two words on one line
+                case VK_SPACE: if (!alt && !shift) clearCharFormatting(); else if (shift && !alt) typeText(u"\u00A0"); else used = false; break;
                 case '0': if (!alt && !shift) setZoom(1.0f); else used = false; break;
                 case VK_OEM_PLUS: setZoom(zoom_ * 1.1f); break;
-                case VK_OEM_MINUS: setZoom(zoom_ / 1.1f); break;
+                // Ctrl+Shift+minus: a hyphen that never breaks; Ctrl+Alt+minus: a place where the word may break
+                case VK_OEM_MINUS:
+                    if (shift && !alt) typeText(u"\u2011");
+                    else if (alt && !altGr && !shift) typeText(u"\u00AD");
+                    else if (!alt && !shift) setZoom(zoom_ / 1.1f);
+                    else used = false;
+                    break;
                 default: used = false;
             }
         }
@@ -1702,6 +1856,20 @@ void DocView::drawPage(ui::Gfx& g, const Page& p, float, float) {
             }
         }
         dc->DrawTextLayout(D2D1::Point2F(ox, oy), L.layout.Get(), brushFor(g, profile_.text), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+        // the hyphen of a line that ends at a soft hyphen
+        for (auto& hy : L.hyphens) {
+            if (hy.line < f.line0 || hy.line >= f.line1 || !hy.tf || (size_t)hy.line >= L.lineBase.size()) continue;
+            FLOAT cx = 0, cy = 0;
+            DWRITE_HIT_TEST_METRICS hm{};
+            if (FAILED(L.layout->HitTestTextPosition(hy.pos, TRUE, &cx, &cy, &hm))) continue;
+            ComPtr<IDWriteTextLayout> hl;
+            if (FAILED(fonts().factory()->CreateTextLayout(L"-", 1, hy.tf, 200, 200, &hl))) continue;
+            DWRITE_LINE_METRICS h1{};
+            UINT32 hn = 0;
+            hl->GetLineMetrics(&h1, 1, &hn);
+            float ly = oy + L.lineTop[(size_t)hy.line] + L.lineBase[(size_t)hy.line] - h1.baseline;
+            dc->DrawTextLayout(D2D1::Point2F(ox + cx, ly), hl.Get(), brushFor(g, hy.color));
+        }
         // spelling (ADR-0015): a wavy line under unknown words, except the word being typed at the caret
         if (spellCheck && !exporting_) {
             Color sq = dark ? rgbColor(0xBF616A) : rgbColor(0xD93025);
@@ -1828,23 +1996,30 @@ void DocView::drawHeaderFooter(ui::Gfx& g, const Page& p, int pageIdx) {
     ID2D1DeviceContext* dc = g.dc();
     uint32_t hfCol = profile_.text;
     if (s.hfColor >= 0) hfCol = profile_.darkPaper() ? readableOn(profile_.paper, (uint32_t)s.hfColor) : (uint32_t)s.hfColor;
-    auto put = [&](const std::wstring& t, float y, DWRITE_TEXT_ALIGNMENT al) {
+    // draws one text; y < 0 counts from the bottom edge; returns the height it took
+    auto put = [&](const std::wstring& t, float y, DWRITE_TEXT_ALIGNMENT al) -> float {
         ComPtr<IDWriteTextLayout> lay;
         float w = p.w - p.mL - p.mR;
-        if (FAILED(fonts().factory()->CreateTextLayout(t.c_str(), (UINT32)t.size(), tf, w, 100, &lay))) return;
+        if (FAILED(fonts().factory()->CreateTextLayout(t.c_str(), (UINT32)t.size(), tf, w, 100, &lay))) return 0;
         lay->SetTextAlignment(al);
         DWRITE_TEXT_METRICS m{};
         lay->GetMetrics(&m);
         dc->DrawTextLayout(D2D1::Point2F(p.mL, y < 0 ? p.h + y - m.height : y), lay.Get(), brushFor(g, hfCol));
+        return m.height;
     };
+    auto alignOf = [](int8_t a) { return a == 0 ? DWRITE_TEXT_ALIGNMENT_LEADING : a == 2 ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_CENTER; };
     float hd = tw(s.headerDist), fd = tw(s.footerDist);
-    std::wstring num = std::to_wstring(pageIdx + 1);
-    if (!s.header.empty()) put(wideOf(s.header), hd, DWRITE_TEXT_ALIGNMENT_CENTER);
-    if (s.pageNumbers == 3) put(num, hd, DWRITE_TEXT_ALIGNMENT_TRAILING);
-    if (!s.footer.empty()) put(wideOf(s.footer), -fd, DWRITE_TEXT_ALIGNMENT_CENTER);
+    int page = pageIdx + 1, total = (int)pages_.size();
+    std::wstring num = std::to_wstring(page);
+    // "{PAGE}" and "{PAGES}" in the text are the number of this page and the number of pages
+    float headH = 0;
+    if (!s.header.empty()) headH = put(wideOf(expandPageFields(s.header, page, total)), hd, alignOf(s.headerAlign));
+    if (s.pageNumbers == 3) put(num, (headH > 0 && s.headerAlign == 2) ? hd + headH : hd, DWRITE_TEXT_ALIGNMENT_TRAILING);
+    if (!s.footer.empty()) put(wideOf(expandPageFields(s.footer, page, total)), -fd, alignOf(s.footerAlign));
     if (s.pageNumbers == 1 || s.pageNumbers == 2) {
         float y = -fd;
-        if (!s.footer.empty() && s.pageNumbers == 1) y = -fd + pt20(rc.size) * 1.4f;   // under the footer when both are centred
+        // under the footer when both stand at the same side
+        if (!s.footer.empty() && s.footerAlign == (s.pageNumbers == 1 ? 1 : 2)) y = -fd + pt20(rc.size) * 1.4f;
         put(num, y, s.pageNumbers == 1 ? DWRITE_TEXT_ALIGNMENT_CENTER : DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
 }
@@ -2053,16 +2228,25 @@ const SectionProps& DocView::sectionProps(int sectBlock) const {
 }
 
 void DocView::setHeaderFooter(int sectBlock, bool allSections, const Text& header, const Text& footer, int8_t pageNumbers, bool firstDifferent,
-                              int64_t color) {
+                              int64_t color, int8_t headerAlign, int8_t footerAlign) {
+    editSections(sectBlock, allSections, [&](SectionProps& sp) {
+        sp.header = header;
+        sp.footer = footer;
+        sp.headerAlign = headerAlign;
+        sp.footerAlign = footerAlign;
+        sp.pageNumbers = pageNumbers;
+        sp.firstDifferent = firstDifferent;
+        sp.hfColor = color;
+    });
+}
+
+void DocView::editSections(int sectBlock, bool allSections, const std::function<void(SectionProps&)>& fn) {
+    if (!doc_) return;
     // one undo step for every section touched
     Change all;
     all.before = sel;
     auto edit = [&](SectionProps sp) {
-        sp.header = header;
-        sp.footer = footer;
-        sp.pageNumbers = pageNumbers;
-        sp.firstDifferent = firstDifferent;
-        sp.hfColor = color;
+        fn(sp);
         return sp;
     };
     if (allSections || sectBlock < 0) {

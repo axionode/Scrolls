@@ -452,19 +452,31 @@ private:
         }
     }
 
-    Text storyText(uint32_t a, uint32_t e, bool* page) {
+    // The text of a header or footer story; page number and page count fields become "{PAGE}" and "{PAGES}".
+    Text storyText(uint32_t a, uint32_t e) {
         Text t;
-        int field = 0;
-        std::string code;
+        struct Field { std::string code; bool result = false, skip = false; };
+        std::vector<Field> fs;
+        auto shown = [&](size_t upTo) {
+            for (size_t i = 0; i < upTo; ++i) if (!fs[i].result || fs[i].skip) return false;
+            return true;
+        };
+        auto token = [&](Field& f) {
+            int k = pageFieldKind(f.code);
+            f.code.clear();
+            if (!k || !shown(fs.size() - 1)) return false;
+            t += k == 1 ? kPageField : kPagesField;
+            return true;
+        };
         for (uint32_t cp = a; cp < e; ++cp) {
             char16_t c;
             uint32_t f;
             if (!charAt(cp, c, f)) break;
-            if (c == 0x13) { ++field; code.clear(); continue; }
-            if (c == 0x14) { if (code.find("PAGE") != std::string::npos && code.find("NUMPAGES") == std::string::npos && page) *page = true; field = -field; continue; }
-            if (c == 0x15) { field = 0; continue; }
-            if (field > 0) { code += (char)c; continue; }
-            if (field < 0 && page && *page) continue;   // the cached page number
+            if (c == 0x13) { fs.push_back({}); continue; }
+            if (c == 0x14) { if (!fs.empty()) { bool tk = token(fs.back()); fs.back().result = true; fs.back().skip = tk; } continue; }
+            if (c == 0x15) { if (!fs.empty()) { if (!fs.back().result) token(fs.back()); fs.pop_back(); } continue; }
+            if (!fs.empty() && !fs.back().result) { fs.back().code += (char)c; continue; }
+            if (!shown(fs.size())) continue;   // the cached page number
             if (c == 0x0D) { t += u'\n'; continue; }
             if (c == 0x0B) { t += u' '; continue; }
             if (c < 0x20 && c != 0x09) continue;
@@ -482,23 +494,34 @@ private:
         for (uint32_t i = 0; i < n; ++i) cps.push_back(u32(tbl_, fc + (size_t)i * 4));
         uint32_t base = ccpText_ + ccpFtn_;
         // stories: 6 separators, then per section: even header, odd header, even footer, odd footer, first header, first footer
-        auto story = [&](size_t k, bool* page) -> Text {
+        auto story = [&](size_t k) -> Text {
             if (k + 1 >= cps.size()) return {};
-            return storyText(base + cps[k], base + cps[k + 1], page);
+            return storyText(base + cps[k], base + cps[k + 1]);
+        };
+        // paragraph alignment of the old format is not read: text is centred, a page number that stands alone
+        // goes to the top right or the bottom centre, as before
+        auto fold = [&](SectionProps& sp, bool header, const Text& t) {
+            std::vector<HfPara> ps;
+            size_t i = 0;
+            while (i <= t.size()) {
+                size_t e = t.find(u'\n', i);
+                if (e == Text::npos) e = t.size();
+                ps.push_back({t.substr(i, e - i), header ? Align::Right : Align::Center});
+                i = e + 1;
+            }
+            applyHeaderFooter(sp, header, ps);
         };
         for (size_t s = 0; s < std::max<size_t>(1, sects_.size()); ++s) {
             size_t k = 6 + s * 6;
-            bool ph = false, pf = false;
-            Text h = story(k + 1, &ph), f = story(k + 3, &pf);
+            Text h = story(k + 1), f = story(k + 3);
             if (s >= sects_.size()) sects_.push_back({ccpText_, SectionProps{}});
             SectionProps& sp = sects_[s].sp;
-            sp.header = h;
-            sp.footer = f;
-            if (ph) sp.pageNumbers = 3;
-            else if (pf) sp.pageNumbers = 1;
+            fold(sp, true, h);
+            fold(sp, false, f);
+            sp.headerAlign = sp.footerAlign = 1;
             // an empty story in a later section inherits the previous one, as in Word
-            if (s > 0 && h.empty() && !ph) { sp.header = sects_[s - 1].sp.header; if (sects_[s - 1].sp.pageNumbers == 3) sp.pageNumbers = 3; }
-            if (s > 0 && f.empty() && !pf) { sp.footer = sects_[s - 1].sp.footer; if (!sp.pageNumbers) sp.pageNumbers = sects_[s - 1].sp.pageNumbers; }
+            if (s > 0 && h.empty()) { sp.header = sects_[s - 1].sp.header; if (sects_[s - 1].sp.pageNumbers == 3) sp.pageNumbers = 3; }
+            if (s > 0 && f.empty()) { sp.footer = sects_[s - 1].sp.footer; if (!sp.pageNumbers) sp.pageNumbers = sects_[s - 1].sp.pageNumbers; }
         }
     }
 

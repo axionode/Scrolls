@@ -261,6 +261,45 @@ std::string xmlEscape(const std::string& s) {
     return o;
 }
 
+int pageFieldKind(const std::string& ins) {
+    size_t i = ins.find_first_not_of(" \t\r\n");
+    if (i == std::string::npos) return 0;
+    size_t e = ins.find_first_of(" \t\r\n\\", i);
+    std::string w = ins.substr(i, e == std::string::npos ? std::string::npos : e - i);
+    for (auto& c : w) c = (char)toupper((unsigned char)c);
+    if (w == "PAGE") return 1;
+    if (w == "NUMPAGES" || w == "SECTIONPAGES") return 2;
+    return 0;
+}
+
+void applyHeaderFooter(SectionProps& sp, bool header, const std::vector<HfPara>& paras) {
+    Text text;
+    int8_t align = -1;
+    bool page = false, pageRight = false;
+    for (auto& p : paras) {
+        size_t s = p.text.find_first_not_of(u" \n"), e = p.text.find_last_not_of(u" \n");
+        if (s == Text::npos) continue;
+        Text t = p.text.substr(s, e - s + 1);
+        // the page number in a paragraph of its own, where the section's own number can stand
+        bool slot = header ? p.align == Align::Right : (p.align == Align::Center || p.align == Align::Right);
+        if (t == kPageField && slot && !page && sp.pageNumbers == 0) {
+            page = true;
+            pageRight = p.align == Align::Right;
+            continue;
+        }
+        if (!text.empty()) text += u'\n';
+        text += t;
+        if (align < 0) align = p.align == Align::Center ? 1 : p.align == Align::Right ? 2 : 0;
+    }
+    if (header) {
+        if (!text.empty()) { sp.header = text; sp.headerAlign = align; }
+        if (page) sp.pageNumbers = 3;
+    } else {
+        if (!text.empty()) { sp.footer = text; sp.footerAlign = align; }
+        if (page) sp.pageNumbers = pageRight ? 2 : 1;
+    }
+}
+
 static bool fieldChar(char16_t c) { return isWordChar(c) || c == u' ' || c == u'-' || c == u'.'; }
 
 std::vector<std::string> findFields(const Document& d) {

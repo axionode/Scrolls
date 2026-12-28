@@ -60,11 +60,17 @@ LPCWSTR cursorFor(ui::Cursor c) {
 
 // A frame never runs inside another one, and the render target is never resized while a frame draws on it:
 // a message sent from inside a frame (sizing, activation) only asks for the next one.
-bool g_inFrame = false, g_needResize = false;
+// Asking is a flag, not InvalidateRect: a frame that waits inside a system call (a file dialog, a shell or
+// COM call, the print dialog) pumps messages, WM_PAINT among them. Invalidating from that WM_PAINT made the
+// next WM_PAINT at once, without end: the queue never went idle, the system call waited for an idle queue
+// and never returned, and the window stood frozen ("Show in Explorer" after an export).
+// The window is not closed from inside a frame either: closing destroys the graphics device and the App
+// the frame is still using (the crash that followed that freeze). The close waits for the frame to end.
+bool g_inFrame = false, g_needResize = false, g_again = false, g_closeAfterFrame = false;
 
 void render(HWND h) {
     if (!g_app) return;
-    if (g_inFrame) { InvalidateRect(h, nullptr, FALSE); return; }
+    if (g_inFrame) { g_again = true; return; }
     if (IsIconic(h)) return;
     g_inFrame = true;
     if (g_needResize) { g_needResize = false; g_app->gfx.resize(); }
@@ -79,6 +85,8 @@ void render(HWND h) {
         g_app->frame();
     }
     g_inFrame = false;
+    if (g_closeAfterFrame) { g_closeAfterFrame = false; PostMessageW(h, WM_CLOSE, 0, 0); return; }
+    if (g_again) { g_again = false; InvalidateRect(h, nullptr, FALSE); }
     // cursor follows the last frame
     POINT pt;
     GetCursorPos(&pt);
@@ -182,7 +190,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_app) {
                 if (wp == SIZE_MINIMIZED) return 0;
                 g_app->maximized = wp == SIZE_MAXIMIZED;
-                if (g_inFrame) { g_needResize = true; InvalidateRect(h, nullptr, FALSE); return 0; }
+                if (g_inFrame) { g_needResize = true; g_again = true; return 0; }
                 g_app->gfx.resize();
                 render(h);
             }
@@ -289,6 +297,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_app) InvalidateRect(h, nullptr, FALSE);
             break;
         case WM_CLOSE:
+            if (g_inFrame) { g_closeAfterFrame = true; return 0; }
             if (g_app) {
                 WINDOWPLACEMENT wpl{sizeof(wpl)};
                 GetWindowPlacement(h, &wpl);

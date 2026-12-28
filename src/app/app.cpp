@@ -386,6 +386,10 @@ void App::runCommand(int cmd) {
         return;
     }
     if (d && d->book && d->sheetUi && sheetCommand(*d, cmd)) return;   // spreadsheet mode (ADR-0026)
+    if (cmd >= CmdLineSpacingBase && cmd < CmdLineSpacingBase + (int)std::size(kLineSpacings)) {
+        if (d) d->view.setLineSpacing(kLineSpacings[cmd - CmdLineSpacingBase]);
+        return;
+    }
     if (cmd >= CmdStyleBase && cmd < CmdStyleBase + (int)doc::StyleId::Count) {
         if (d) d->view.setStyle((doc::StyleId)(cmd - CmdStyleBase));
         return;
@@ -433,10 +437,15 @@ void App::runCommand(int cmd) {
         case CmdReplaceDlg: findOpen = true; replaceOpen = true; ctx.requestFocus(makeId("find-field")); break;
         case CmdInsertSeparator: if (d) d->view.insertBlock(doc::BlockKind::Separator); break;
         case CmdInsertPageBreak: if (d) d->view.insertBlock(doc::BlockKind::PageBreak); break;
+        case CmdInsertSoftHyphen: if (d) d->view.typeText(u"\u00AD"); break;
+        case CmdInsertNbHyphen: if (d) d->view.typeText(u"\u2011"); break;
+        case CmdInsertNbSpace: if (d) d->view.typeText(u"\u00A0"); break;
         case CmdFmtBold: if (d) d->view.toggleChar(&doc::CharFmt::bold); break;
         case CmdFmtItalic: if (d) d->view.toggleChar(&doc::CharFmt::italic); break;
         case CmdFmtUnderline: if (d) d->view.toggleChar(&doc::CharFmt::underline); break;
         case CmdFmtStrike: if (d) d->view.toggleChar(&doc::CharFmt::strike); break;
+        case CmdFmtParagraph: if (d) showDialog(makeParagraphDialog(*this, *d)); break;
+        case CmdFmtPageSetup: if (d) showDialog(makePageSetupDialog(*this, *d, d->view.sectionAtCaret())); break;
         case CmdFmtLandscape:
         case CmdFmtPortrait:
             if (d) {
@@ -573,6 +582,14 @@ std::vector<MenuItem> App::menuItems(int menu) {
         case 2:
             v.push_back(item(S::CmdSeparator, CmdInsertSeparator, Icon::Minus, nullptr, canEdit));
             v.push_back(item(S::CmdPageBreak, CmdInsertPageBreak, Icon::None, L"Ctrl+Enter", canEdit));
+            {
+                // what keeps words together or lets them break: there is no automatic hyphenation (ADR-0027)
+                MenuItem sp = item(S::CmdSpecial, CmdNone, Icon::None, nullptr, canEdit);
+                sp.sub = {item(S::CmdSoftHyphen, CmdInsertSoftHyphen, Icon::None, L"Ctrl+Alt+-", canEdit),
+                          item(S::CmdNbHyphen, CmdInsertNbHyphen, Icon::None, L"Ctrl+Shift+-", canEdit),
+                          item(S::CmdNbSpace, CmdInsertNbSpace, Icon::None, L"Ctrl+Shift+Space", canEdit)};
+                v.push_back(sp);
+            }
             v.push_back(item(S::CmdTable, CmdInsertTable, Icon::Grid, nullptr, canEdit));
             v.push_back(item(S::CmdHeaderFooter, CmdInsertHeaderFooter, Icon::HeaderFooter, nullptr, canEdit));
             v.push_back(item(S::CmdImage, CmdInsertImage, Icon::Image, nullptr, canEdit));
@@ -590,6 +607,23 @@ std::vector<MenuItem> App::menuItems(int menu) {
                                       S::StyleH6, S::StyleQuote, S::StyleCode};
             for (int i = 0; i < (int)doc::StyleId::Count; ++i) st.sub.push_back(item(names[i], CmdStyleBase + i, Icon::None, nullptr));
             v.push_back(st);
+            {
+                // line spacing of the paragraph at the caret, then everything else about the paragraph
+                MenuItem ls = item(S::CmdLineSpacing, CmdNone, Icon::None, nullptr, canEdit);
+                int cur = 0;
+                if (OpenDoc* od = active())
+                    if (const doc::Block* cb = od->view.caretBlock()) cur = doc::resolvePara(od->view.profile(), *cb).lineSpacing;
+                for (int i = 0; i < (int)std::size(kLineSpacings); ++i) {
+                    MenuItem m = item(S::CmdLineSpacing, CmdLineSpacingBase + i, Icon::None, i == 0 ? L"Ctrl+1" : i == 2 ? L"Ctrl+5" : i == 3 ? L"Ctrl+2" : nullptr);
+                    m.text = lineSpacingLabel(kLineSpacings[i]);
+                    m.checked = cur == kLineSpacings[i];
+                    ls.sub.push_back(m);
+                }
+                v.push_back(ls);
+                v.push_back(item(S::CmdParagraph, CmdFmtParagraph, Icon::None, nullptr, canEdit));
+            }
+            v.push_back(MenuItem::sep());
+            v.push_back(item(S::CmdPageSetup, CmdFmtPageSetup, Icon::None, nullptr, canEdit));
             MenuItem orient = item(S::CmdOrientation, CmdNone, Icon::None, nullptr, canEdit);
             orient.sub.push_back(item(S::CmdOrientation, CmdFmtPortrait, Icon::None, nullptr));
             orient.sub.back().text = lang() == Lang::Ru ? L"Книжная" : L"Portrait";
@@ -758,9 +792,11 @@ void App::drawToast() {
     if (!toast_.actionLabel.empty()) {
         Rect ub{r.r() - uw - 6, r.y + 6, uw, h - 12};
         if (button(ctx, makeId("toast-btn"), ub, toast_.actionLabel, Btn::Ghost)) {
+            // after the frame, like every other command that may open a window or change the document:
+            // the action never runs in the middle of drawing this toast
             auto fn = toast_.action;
             toast_ = {};
-            if (fn) fn();
+            if (fn) later(std::move(fn));
         }
     }
     gfx.popOpacity();
@@ -936,7 +972,9 @@ struct KeysDialog : Dialog {
                 {S::CmdCleanKeep, L"Ctrl+Alt+K"}, {S::CmdListsToDash, L"Ctrl+Alt+D"}, {S::CmdPastePlain, L"Ctrl+Shift+V"},
                 {S::CmdFind, L"Ctrl+F"}, {S::CmdReplace, L"Ctrl+H"}, {S::CmdInvisibles, L"Ctrl+Shift+8"},
                 {S::CmdBold, L"Ctrl+B"}, {S::CmdItalic, L"Ctrl+I"}, {S::CmdUnderline, L"Ctrl+U"}, {S::StyleH1, L"Ctrl+Alt+1"},
-                {S::StyleNormal, L"Ctrl+Shift+N"}, {S::CmdPageBreak, L"Ctrl+Enter"}, {S::CmdZoom, L"Ctrl+0, Ctrl+wheel"}};
+                {S::StyleNormal, L"Ctrl+Shift+N"}, {S::CmdLineSpacing, L"Ctrl+1, Ctrl+5, Ctrl+2"}, {S::CmdPageBreak, L"Ctrl+Enter"},
+                {S::CmdSoftHyphen, L"Ctrl+Alt+-"}, {S::CmdNbHyphen, L"Ctrl+Shift+-"}, {S::CmdNbSpace, L"Ctrl+Shift+Space"},
+                {S::CmdZoom, L"Ctrl+0, Ctrl+wheel"}};
     }
     float width() const override { return 560; }
     float height(App&) const override { return 96 + rows().size() * 26.0f + 64; }

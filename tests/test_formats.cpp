@@ -1016,3 +1016,179 @@ TEST(pdf_mode_stamp_and_metadata) {
     CHECK(sc::pdf::isoDate("D:20240301093000+01'00'") == "2024-03-01T08:30:00Z");
     CHECK(sc::pdf::decodeText(std::string("\xFE\xFF\x04\x1F", 4)) == "П");
 }
+
+// ---- headers and footers: page fields and alignment (ADR-0027)
+
+TEST(page_fields_expand_and_split) {
+    CHECK(hasPageField(u"Страница {PAGE} из {PAGES}") && !hasPageField(u"Страница 3 из 12") && !hasPageField(u"{Имя}"));
+    CHECK(expandPageFields(u"Страница {PAGE} из {PAGES}", 3, 12) == u"Страница 3 из 12");
+    CHECK(expandPageFields(u"{PAGE}/{PAGES}\n- {PAGE} -", 7, 40) == u"7/40\n- 7 -");
+    CHECK(expandPageFields(u"{Имя} {PAGE", 1, 2) == u"{Имя} {PAGE");
+    auto p = splitPageFields(u"Стр. {PAGE} из {PAGES}.");
+    CHECK(p.size() == 5 && p[0].text == u"Стр. " && p[1].field == 1 && p[2].text == u" из " && p[3].field == 2 && p[4].text == u".");
+    CHECK(pageFieldKind(" PAGE ") == 1 && pageFieldKind("PAGE \\* MERGEFORMAT") == 1 && pageFieldKind(" NUMPAGES  \\* Arabic") == 2);
+    CHECK(pageFieldKind("SECTIONPAGES") == 2 && pageFieldKind(" PAGEREF _Toc1 \\h ") == 0 && pageFieldKind("DATE") == 0 && pageFieldKind("") == 0);
+}
+
+TEST(header_footer_fold) {
+    // a page number alone in a centred or right paragraph is the section's own number
+    SectionProps a;
+    applyHeaderFooter(a, false, {{u"Конфиденциально", Align::Left}, {u"{PAGE}", Align::Right}});
+    CHECK(a.footer == u"Конфиденциально" && a.footerAlign == 0 && a.pageNumbers == 2);
+    // inside a sentence it stays text, and the section gets no second number
+    SectionProps b;
+    applyHeaderFooter(b, false, {{u"  Страница {PAGE} из {PAGES} ", Align::Right}});
+    CHECK(b.footer == u"Страница {PAGE} из {PAGES}" && b.footerAlign == 2 && b.pageNumbers == 0);
+    // a left page number has no slot of its own: it stays text at the left
+    SectionProps c;
+    applyHeaderFooter(c, false, {{u"{PAGE}", Align::Left}});
+    CHECK(c.footer == u"{PAGE}" && c.footerAlign == 0 && c.pageNumbers == 0);
+    // header and footer both with a number: neither is lost
+    SectionProps e;
+    applyHeaderFooter(e, true, {{u"{PAGE}", Align::Right}});
+    applyHeaderFooter(e, false, {{u"{PAGE}", Align::Center}});
+    CHECK(e.pageNumbers == 3 && e.header.empty() && e.footer == u"{PAGE}" && e.footerAlign == 1);
+}
+
+TEST(docx_word_page_x_of_y) {
+    // Shaped like Word: "Страница X из Y" in a right aligned footer made of complex fields with split instructions,
+    // a left header with a simple field and a date field whose cached text must stay.
+    const std::string W = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+    auto fld = [](const std::string& a, const std::string& b, const std::string& cached) {
+        return "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\">" + a + "</w:instrText></w:r><w:r><w:instrText>" + b +
+               "</w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:rPr><w:noProof/></w:rPr><w:t>" + cached +
+               "</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
+    };
+    std::vector<ZipEntry> z;
+    z.push_back({"[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"});
+    z.push_back({"_rels/.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"});
+    z.push_back({"word/_rels/document.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+        "<Relationship Id=\"rId6\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>"
+        "<Relationship Id=\"rId7\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/></Relationships>"});
+    z.push_back({"word/header1.xml", "<w:hdr " + W + "><w:p><w:r><w:t xml:space=\"preserve\">Договор, лист </w:t></w:r>"
+        "<w:fldSimple w:instr=\" PAGE   \\* MERGEFORMAT \"><w:r><w:t>5</w:t></w:r></w:fldSimple><w:r><w:t xml:space=\"preserve\"> от </w:t></w:r>" +
+        fld(" DATE ", "\\@ \"dd.MM.yyyy\" ", "01.03.2024") + "</w:p></w:hdr>"});
+    z.push_back({"word/footer1.xml", "<w:ftr " + W + "><w:p><w:pPr><w:jc w:val=\"right\"/></w:pPr><w:r><w:t xml:space=\"preserve\">Страница </w:t></w:r>" +
+        fld(" PA", "GE ", "5") + "<w:r><w:t xml:space=\"preserve\"> из </w:t></w:r>" + fld(" NUMPAGES ", " \\* Arabic ", "17") + "</w:p></w:ftr>"});
+    z.push_back({"word/document.xml", "<w:document " + W + "><w:body><w:p><w:r><w:t xml:space=\"preserve\">Текст, страница </w:t></w:r>" + fld(" PAGE ", "", "5") + "</w:p>"
+        "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId6\"/><w:footerReference w:type=\"default\" r:id=\"rId7\"/><w:pgSz w:w=\"11906\" w:h=\"16838\"/></w:sectPr>"
+        "</w:body></w:document>"});
+    ImportResult r = importDocx(zipWrite(z));
+    CHECK(r.ok);
+    const SectionProps& s = r.doc.firstSection;
+    CHECK(s.footer == u"Страница {PAGE} из {PAGES}");
+    CHECK(s.footerAlign == 2);
+    CHECK(s.header == u"Договор, лист {PAGE} от 01.03.2024");
+    CHECK(s.headerAlign == 0);
+    CHECK(s.pageNumbers == 0);                                   // no second number next to the text
+    // in the body a field keeps the text Word cached, as before
+    CHECK(r.doc.blocks.size() == 1 && r.doc.blocks[0].text == u"Текст, страница 5");
+
+    // and back: real fields in the file, the same text after reading it again
+    Bytes out = exportDocx(r.doc, ExportStyle{});
+    std::string ftr = zipText(out, "word/footer1.xml");
+    CHECK(ftr.find("w:instr=\" PAGE \"") != std::string::npos && ftr.find("w:instr=\" NUMPAGES \"") != std::string::npos);
+    CHECK(ftr.find("{PAGE}") == std::string::npos && ftr.find("<w:jc w:val=\"right\"/>") != std::string::npos);
+    CHECK(zipText(out, "word/header1.xml").find("<w:jc w:val=\"left\"/>") != std::string::npos);
+    ImportResult r2 = importDocx(out);
+    CHECK(r2.ok && r2.doc.firstSection.footer == s.footer && r2.doc.firstSection.header == s.header);
+    CHECK(r2.doc.firstSection.footerAlign == 2 && r2.doc.firstSection.headerAlign == 0 && r2.doc.firstSection.pageNumbers == 0);
+}
+
+TEST(header_footer_fields_all_formats) {
+    Document d = sampleDoc();
+    d.firstSection.header = u"ООО «Ромашка»\nлист {PAGE}";
+    d.firstSection.headerAlign = 0;
+    d.firstSection.footer = u"Страница {PAGE} из {PAGES}";
+    d.firstSection.footerAlign = 2;
+    d.firstSection.pageNumbers = 0;
+    auto same = [&](const SectionProps& s) {
+        return s.header == d.firstSection.header && s.footer == d.firstSection.footer && s.headerAlign == 0 && s.footerAlign == 2 && s.pageNumbers == 0;
+    };
+    {
+        ImportResult r = importDocx(exportDocx(d, ExportStyle{}));
+        CHECK(r.ok && same(r.doc.firstSection));
+    }
+    {
+        Bytes z = exportOdt(d, ExportStyle{});
+        std::string st = zipText(z, "styles.xml");
+        CHECK(st.find("<text:page-number") != std::string::npos && st.find("<text:page-count") != std::string::npos && st.find("{PAGE") == std::string::npos);
+        ImportResult r = importOdt(z);
+        CHECK(r.ok && same(r.doc.firstSection));
+    }
+    {
+        std::string rtf = exportRtf(d, ExportStyle{});
+        CHECK(rtf.find("\\fldinst NUMPAGES") != std::string::npos && rtf.find("{PAGE") == std::string::npos);
+        ImportResult r = importRtf(Bytes(rtf.begin(), rtf.end()));
+        CHECK(r.ok && same(r.doc.firstSection));
+    }
+    {
+        // our own format keeps the alignment; a file saved before it existed reads as centred
+        Document back;
+        CHECK(documentFromJson(documentToJson(d), back) && same(back.firstSection));
+        Document old = sampleDoc();
+        old.firstSection.header = u"Шапка";
+        std::string js = documentToJson(old);
+        CHECK(js.find("\"ha\"") == std::string::npos);
+        Document o2;
+        CHECK(documentFromJson(js, o2) && o2.firstSection.headerAlign == 1 && o2.firstSection.footerAlign == 1);
+    }
+    // the plain page number of a section still travels as before, next to an aligned text
+    d.firstSection.footer = u"Конфиденциально";
+    d.firstSection.footerAlign = 0;
+    d.firstSection.pageNumbers = 2;
+    for (int k = 0; k < 3; ++k) {
+        std::string rtf = exportRtf(d, ExportStyle{});
+        ImportResult r = k == 0 ? importDocx(exportDocx(d, ExportStyle{})) : k == 1 ? importOdt(exportOdt(d, ExportStyle{})) : importRtf(Bytes(rtf.begin(), rtf.end()));
+        CHECK(r.ok && r.doc.firstSection.footer == u"Конфиденциально" && r.doc.firstSection.footerAlign == 0 && r.doc.firstSection.pageNumbers == 2);
+    }
+}
+
+// ---- paragraph settings of the Paragraph window travel through every format (ADR-0027)
+
+TEST(paragraph_settings_all_formats) {
+    Document d;
+    auto para = [&](const char16_t* t) {
+        Block b;
+        b.id = d.newId();
+        b.text = t;
+        b.runs.push_back({(int32_t)b.text.size(), CharFmt{}});
+        d.blocks.push_back(b);
+        return d.blocks.size() - 1;
+    };
+    para(u"Первый абзац без настроек.");
+    size_t k = para(u"Абзац с настройками: интервал 1,3, отступы, красная строка и правила страниц.");
+    ParaFmt& pf = d.blocks[k].pf;
+    pf.align = Align::Justify;
+    pf.lineSpacing = 130;
+    pf.spaceBefore = 240;
+    pf.spaceAfter = 0;
+    pf.indentL = 567;
+    pf.indentR = 283;
+    pf.firstLine = 709;
+    pf.keepNext = 1;
+    pf.keepLines = 1;
+    para(u"Последний абзац.");
+    auto check = [&](const ImportResult& r, const char* what, int tol) {
+        CHECK(r.ok);
+        const Block* p = nullptr;
+        for (auto& b : r.doc.blocks) if (b.isText() && b.text.find(u"Абзац с настройками") == 0) p = &b;
+        if (!p) { printf("   %s: the paragraph is lost\n", what); CHECK(false); return; }
+        ResolvedPara rp = resolvePara(classicProfile(), *p);
+        bool ok = rp.align == Align::Justify && rp.lineSpacing == 130 && std::abs(rp.spaceBefore - 240) <= tol && std::abs(rp.spaceAfter) <= tol &&
+                  std::abs(rp.indentL - 567) <= tol && std::abs(rp.indentR - 283) <= tol && std::abs(rp.firstLine - 709) <= tol && rp.keepNext && rp.keepLines;
+        if (!ok)
+            printf("   %s: align %d line %d before %d after %d left %d right %d first %d keepNext %d keepLines %d\n", what, (int)rp.align, rp.lineSpacing,
+                   rp.spaceBefore, rp.spaceAfter, rp.indentL, rp.indentR, rp.firstLine, (int)rp.keepNext, (int)rp.keepLines);
+        CHECK(ok);
+    };
+    check(importDocx(exportDocx(d, ExportStyle{})), "docx", 0);
+    check(importOdt(exportOdt(d, ExportStyle{})), "odt", 3);       // ODF lengths are centimetres with three decimals
+    std::string rtf = exportRtf(d, ExportStyle{});
+    check(importRtf(Bytes(rtf.begin(), rtf.end())), "rtf", 0);
+    {
+        ImportResult r;
+        r.ok = documentFromJson(documentToJson(d), r.doc);
+        check(r, "scroll", 0);
+    }
+}

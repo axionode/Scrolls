@@ -30,8 +30,11 @@ struct ParaLayout {
     float textH = 0;
     float before = 0, after = 0, indentL = 0, indentR = 0;
     float hang = 0;                      // list marker room left of the text (the hanging indent)
-    bool keepNext = false, pageBreakBefore = false;
+    bool keepNext = false, keepLines = false, pageBreakBefore = false;
     int64_t shade = -1;
+    // A line that ends at a soft hyphen (U+00AD) shows a hyphen there: where, how wide, in which font and colour.
+    struct LineHyphen { int line = 0; uint32_t pos = 0; float w = 0; IDWriteTextFormat* tf = nullptr; uint32_t color = 0; };
+    std::vector<LineHyphen> hyphens;
     Text label;                          // list marker
     float fixedH = 0;                    // separator and break blocks
 };
@@ -92,6 +95,7 @@ public:
     void setStyle(doc::StyleId s);
     void setAlign(doc::Align a);
     void setLineSpacing(int percent);
+    void setParaFmt(const std::function<void(doc::Block&)>& fn);   // the paragraphs of the selection, one undo step
     void toggleList(doc::ListKind k);
     void indent(int delta);
     void insertBlock(doc::BlockKind k);
@@ -107,8 +111,10 @@ public:
     bool wantsHeaderFooter(int& sectBlock, bool& header);
     int sectionAtCaret() const;
     const doc::SectionProps& sectionProps(int sectBlock) const;
+    // Changes the section that starts at sectBlock (-1: the first one) or every section, as one undo step.
+    void editSections(int sectBlock, bool allSections, const std::function<void(doc::SectionProps&)>& fn);
     void setHeaderFooter(int sectBlock, bool allSections, const Text& header, const Text& footer, int8_t pageNumbers, bool firstDifferent,
-                         int64_t color);
+                         int64_t color, int8_t headerAlign = 1, int8_t footerAlign = 1);
     int sectionCount() const;
     std::wstring hfTipHeader, hfTipFooter;   // hover hints over the margins, set by the app
     void setSelection(doc::Sel s, bool scroll = true);

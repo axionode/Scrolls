@@ -114,6 +114,14 @@ struct TableRowOut { bool header = false; std::vector<TableCellOut> cells; };
 struct TableOut { size_t end = 0; int cols = 1; std::vector<int32_t> grid; std::vector<TableRowOut> rows; };
 TableOut collectTable(const doc::Document& d, size_t start, int32_t contentW);   // start: first block of a table
 
+// A header or footer as a reader found it: its paragraphs, page fields written as "{PAGE}" and "{PAGES}".
+struct HfPara { Text text; doc::Align align = doc::Align::Left; };
+// Puts them into the section. A page number alone in a centred or right paragraph becomes the section's own
+// page number (pageNumbers); everything else stays text, with the alignment of its first paragraph.
+void applyHeaderFooter(doc::SectionProps& sp, bool header, const std::vector<HfPara>& paras);
+// The field a Word field instruction names: 1 PAGE, 2 NUMPAGES or SECTIONPAGES, 0 anything else.
+int pageFieldKind(const std::string& instruction);
+
 // Fills template fields {Name} in a copy of the document (ADR-0011).
 doc::Document fillFields(const doc::Document& d, const std::map<std::string, std::string>& values);
 std::vector<std::string> findFields(const doc::Document& d);

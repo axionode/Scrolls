@@ -184,3 +184,55 @@ TEST(pdftext_running_footer_removed_and_ocr_flag) {
     CHECK(all.find("Body text of page 3.") != std::string::npos);
     CHECK(all.find("|1|") == std::string::npos && all.find("|2|") == std::string::npos);
 }
+
+// A numbered clause whose next lines start under the number is one paragraph with the number kept as text;
+// a numbered item with a hanging indent stays a list item (ADR-0027).
+TEST(pdftext_numbered_clause_is_one_paragraph) {
+    std::string c;
+    c += line("F1", 11, 72, 760, "1. This agreement is made between the parties and defines how the services are given, the");
+    c += line("F1", 11, 72, 746, "terms, the price and the responsibility of the parties for the whole time of the agreement");
+    c += line("F1", 11, 72, 732, "and after it.");
+    c += line("F1", 11, 72, 718, "2. The second clause of the agreement is as long as the first one and takes two lines of the");
+    c += line("F1", 11, 72, 704, "page with the same left edge.");
+    c += line("F1", 11, 72, 660, "1. A list item with a hanging indent that is long enough to take the whole line of the page");
+    c += line("F1", 11, 85, 646, "and goes on under its own text.");
+    auto r = pdf::importPdfText(onePage(c));
+    CHECK(r.ok);
+    auto v = textBlocks(r.doc);
+    CHECK(v.size() == 3);
+    if (v.size() == 3) {
+        CHECK(v[0]->list.kind == doc::ListKind::None);
+        CHECK(utf8Of(v[0]->text).find("1. This agreement") == 0);
+        CHECK(utf8Of(v[0]->text).find("and after it.") != std::string::npos);
+        CHECK(v[1]->list.kind == doc::ListKind::None);
+        CHECK(utf8Of(v[1]->text).find("2. The second clause") == 0);
+        CHECK(v[2]->list.kind == doc::ListKind::Decimal);
+        CHECK(utf8Of(v[2]->text).find("A list item") == 0);
+        CHECK(utf8Of(v[2]->text).find("under its own text.") != std::string::npos);
+    }
+}
+
+// "TimesNewRomanPSMT" is Times New Roman: the family is found before the "Roman" ending is cut off (ADR-0027).
+TEST(pdftext_times_new_roman_family) {
+    PdfBuilder b;
+    int f1 = b.add("<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+TimesNewRomanPSMT /Encoding /WinAnsiEncoding >>");
+    int f2 = b.add("<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEG+TimesNewRomanPS-BoldMT /Encoding /WinAnsiEncoding >>");
+    int cs = b.add(PdfBuilder::stream("", line("F1", 12, 72, 760, "Plain text of the agreement.") + line("F2", 12, 72, 700, "Bold text of the agreement.")));
+    int pages = (int)b.objs.size() + 2;
+    int page = b.add("<< /Type /Page /Parent " + std::to_string(pages) + " 0 R /MediaBox [0 0 595 842] /Contents " + std::to_string(cs) +
+                     " 0 R /Resources << /Font << /F1 " + std::to_string(f1) + " 0 R /F2 " + std::to_string(f2) + " 0 R >> >> >>");
+    b.add("<< /Type /Pages /Kids [" + std::to_string(page) + " 0 R] /Count 1 >>");
+    int root = b.add("<< /Type /Catalog /Pages " + std::to_string(pages) + " 0 R >>");
+    auto r = pdf::importPdfText(b.build(root));
+    CHECK(r.ok);
+    auto v = textBlocks(r.doc);
+    CHECK(v.size() == 2);
+    for (const doc::Block* p : v) {
+        CHECK(!p->runs.empty());
+        // the body font may stay "from the style"; a named one must be the real family
+        for (auto& run : p->runs) CHECK(run.fmt.font.empty() || run.fmt.font == "Times New Roman");
+    }
+    bool named = false;
+    for (const doc::Block* p : v) for (auto& run : p->runs) if (run.fmt.font == "Times New Roman") named = true;
+    CHECK(named);
+}

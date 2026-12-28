@@ -423,10 +423,6 @@ std::string cleanFamily(std::string n) {
     if (plus == 6) n = n.substr(7);
     size_t cut = n.find_first_of(",-");
     if (cut != std::string::npos) n = n.substr(0, cut);
-    for (const char* suf : {"PSMT", "MT", "PS", "BoldItalic", "BoldOblique", "Bold", "Italic", "Oblique", "Regular", "Roman"}) {
-        size_t l = strlen(suf);
-        if (n.size() > l + 2 && n.compare(n.size() - l, l, suf) == 0) n = n.substr(0, n.size() - l);
-    }
     static const std::pair<const char*, const char*> known[] = {
         {"TimesNewRoman", "Times New Roman"}, {"Times", "Times New Roman"}, {"Arial", "Arial"}, {"Helvetica", "Arial"},
         {"CourierNew", "Courier New"}, {"Courier", "Courier New"}, {"SegoeUI", "Segoe UI"}, {"Calibri", "Calibri"},
@@ -434,7 +430,19 @@ std::string cleanFamily(std::string n) {
         {"Wingdings", ""}, {"ZapfDingbats", ""}, {"ArialNarrow", "Arial Narrow"}, {"BookAntiqua", "Book Antiqua"},
         {"Garamond", "Garamond"}, {"TrebuchetMS", "Trebuchet MS"}, {"CenturyGothic", "Century Gothic"},
         {"PTSans", "PT Sans"}, {"PTSerif", "PT Serif"}, {"OpenSans", "Open Sans"}, {"Roboto", "Roboto"}, {"Inter", "Inter"}};
-    for (auto& [k, v] : known) if (n == k) return v;
+    // a known family wins before any more is cut: "TimesNewRomanPSMT" is "TimesNewRoman", not "TimesNew"
+    auto find = [&](const std::string& x) -> const char* {
+        for (auto& [k, v] : known) if (x == k) return v;
+        return nullptr;
+    };
+    if (const char* v = find(n)) return v;
+    for (const char* suf : {"PSMT", "MT", "PS", "BoldItalic", "BoldOblique", "Bold", "Italic", "Oblique", "Regular", "Roman"}) {
+        size_t l = strlen(suf);
+        if (n.size() > l + 2 && n.compare(n.size() - l, l, suf) == 0) {
+            n = n.substr(0, n.size() - l);
+            if (const char* v = find(n)) return v;
+        }
+    }
     // CamelCase to words: "LiberationSerif" -> "Liberation Serif"
     std::string out;
     for (size_t k = 0; k < n.size(); ++k) {

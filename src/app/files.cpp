@@ -387,16 +387,46 @@ bool App::saveDoc(OpenDoc& d, bool saveAs) {
     d.snapshotPending = true;
     lib.addRecent(path);
     recentDirty_ = true;
-    showToast(trf(S::Saved, fileNameOf(path)));
+    showToastAction(trf(S::Saved, fileNameOf(path)), tr(S::ShowInFolder), [this, path] { showInFolder(path); });
     return true;
 }
 
-void App::showInFolder(const std::wstring& file) {
-    PIDLIST_ABSOLUTE pidl = ILCreateFromPathW(file.c_str());
-    if (pidl) {
-        SHOpenFolderAndSelectItems(pidl, 0, nullptr, 0);
-        ILFree(pidl);
+namespace {
+// Explorer is another process: asking it to open a folder can take a moment or, when Explorer is busy or
+// restarting, many seconds. The call waits on its own thread with its own COM apartment, so the window of
+// Scrolls keeps drawing and answering whatever Explorer does.
+struct ShellJob { std::wstring path; bool select; };
+DWORD WINAPI shellJobThread(LPVOID param) {
+    ShellJob* job = static_cast<ShellJob*>(param);
+    if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) {
+        bool done = false;
+        if (job->select) {
+            if (PIDLIST_ABSOLUTE pidl = ILCreateFromPathW(job->path.c_str())) {
+                done = SUCCEEDED(SHOpenFolderAndSelectItems(pidl, 0, nullptr, 0));
+                ILFree(pidl);
+            }
+            if (!done) {
+                // the file is gone (moved, renamed): its folder at least
+                size_t sl = job->path.find_last_of(L"\\/");
+                if (sl != std::wstring::npos) job->path.resize(sl);
+            }
+        }
+        if (!done) ShellExecuteW(nullptr, L"open", job->path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        CoUninitialize();
     }
+    delete job;
+    return 0;
 }
+void shellJob(const std::wstring& path, bool select) {
+    if (path.empty()) return;
+    ShellJob* job = new ShellJob{path, select};
+    HANDLE t = CreateThread(nullptr, 0, shellJobThread, job, 0, nullptr);
+    if (t) CloseHandle(t);
+    else delete job;
+}
+}  // namespace
+
+void App::showInFolder(const std::wstring& file) { shellJob(file, true); }
+void App::openFolder(const std::wstring& folder) { shellJob(folder, false); }
 
 }  // namespace sc

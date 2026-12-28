@@ -331,8 +331,9 @@ struct Reader {
     std::vector<Block> pendingAfter;            // text boxes found inside the current paragraph
     int fieldDepth = 0;
     std::vector<bool> fieldInResult;
+    std::vector<std::string> fieldInstr;        // the instruction of each open field, as far as it is read
+    std::vector<bool> fieldSkip;                // its cached result is not text (a page number in a header)
     bool skipFieldResults = false;
-    bool sawPageField = false;
     int hiddenChars = 0;
     std::set<std::string> revisionAuthors;
     // notes
@@ -562,7 +563,20 @@ struct Reader {
     bool emitting() const {
         if (fieldDepth == 0) return true;
         if (skipFieldResults) return false;
-        for (bool r : fieldInResult) if (!r) return false;
+        for (size_t i = 0; i < fieldInResult.size(); ++i)
+            if (!fieldInResult[i] || (i < fieldSkip.size() && fieldSkip[i])) return false;
+        return true;
+    }
+    // A page number or page count field of a header or footer: it becomes "{PAGE}" or "{PAGES}" in the text,
+    // because the number comes from the layout and not from the result Word cached in the file.
+    bool pageFieldToken(ParaCtx& pc, const CharFmt& f) {
+        if (!inHeaderPart_ || fieldInstr.empty()) return false;
+        int k = pageFieldKind(fieldInstr.back());
+        fieldInstr.back().clear();
+        if (!k) return false;
+        for (size_t i = 0; i + 1 < fieldInResult.size(); ++i)      // not inside the code of an outer field
+            if (!fieldInResult[i] || (i < fieldSkip.size() && fieldSkip[i])) return false;
+        appendText(pc, k == 1 ? Text(kPageField) : Text(kPagesField), f);
         return true;
     }
     void appendText(ParaCtx& pc, const Text& t, const CharFmt& f) {
@@ -605,15 +619,27 @@ struct Reader {
             if (!strcmp(n, "rPr")) continue;
             if (!strcmp(n, "fldChar")) {
                 std::string t = attrS(c, "fldCharType");
-                if (t == "begin") { ++fieldDepth; fieldInResult.push_back(false); ++fields; }
-                else if (t == "separate" && !fieldInResult.empty()) fieldInResult.back() = true;
-                else if (t == "end" && fieldDepth > 0) { --fieldDepth; fieldInResult.pop_back(); }
+                if (t == "begin") {
+                    ++fieldDepth;
+                    fieldInResult.push_back(false);
+                    fieldInstr.emplace_back();
+                    fieldSkip.push_back(false);
+                    ++fields;
+                } else if (t == "separate" && !fieldInResult.empty()) {
+                    bool token = pageFieldToken(pc, f);
+                    fieldInResult.back() = true;
+                    if (token && !fieldSkip.empty()) fieldSkip.back() = true;
+                } else if (t == "end" && fieldDepth > 0) {
+                    if (!fieldInResult.back()) pageFieldToken(pc, f);      // a field without a cached result
+                    --fieldDepth;
+                    fieldInResult.pop_back();
+                    if (!fieldInstr.empty()) fieldInstr.pop_back();
+                    if (!fieldSkip.empty()) fieldSkip.pop_back();
+                }
                 continue;
             }
             if (!strcmp(n, "instrText")) {
-                std::string ins = textOfNode(c);
-                size_t p = ins.find("PAGE");
-                if (p != std::string::npos && ins.find("NUMPAGES") == std::string::npos && ins.find("PAGEREF") == std::string::npos) sawPageField = true;
+                if (!fieldInstr.empty() && !fieldInResult.empty() && !fieldInResult.back()) fieldInstr.back() += textOfNode(c);
                 continue;
             }
             if (!emitting()) continue;
@@ -876,9 +902,9 @@ struct Reader {
                 inlineContent(pc, child(c, "sdtContent"), link);
             } else if (!strcmp(n, "fldSimple")) {
                 ++fields;
-                std::string ins = attrS(c, "instr");
-                if (ins.find("PAGE") != std::string::npos && ins.find("NUMPAGES") == std::string::npos) sawPageField = true;
-                if (!skipFieldResults) inlineContent(pc, c, link);
+                int k = inHeaderPart_ ? pageFieldKind(attrS(c, "instr")) : 0;
+                if (k) { if (emitting()) appendText(pc, k == 1 ? Text(kPageField) : Text(kPagesField), CharFmt{}); }
+                else if (!skipFieldResults) inlineContent(pc, c, link);
             } else if (!strcmp(n, "oMath") || !strcmp(n, "oMathPara")) {
                 std::string s;
                 std::vector<pugi::xml_node> st{c};
@@ -926,37 +952,30 @@ struct Reader {
             if (attrS(c, "type") != "default" && !attrS(c, "type").empty()) continue;
             auto it = docRels_.find(attrS(c, "id"));
             if (it == docRels_.end()) continue;
-            Text text;
-            bool page = false;
-            int paras = 0;
+            std::vector<HfPara> paras;
             hfColor_ = -1;
             inHeaderPart_ = true;
             curSect_ = sp;
             hdrFloats_.clear();
-            headerFooterText(it->second.target, text, page, paras);
+            headerFooterText(it->second.target, paras);
             inHeaderPart_ = false;
             for (auto& fl : hdrFloats_) {
                 bool dup = false;
                 for (auto& e : res.doc.floats) if (e.media == fl.media && e.x == fl.x && e.y == fl.y && e.rule == FloatRule::All) dup = true;
                 if (!dup) { fl.id = tempIds_++; res.doc.floats.push_back(fl); }
             }
-            for (auto& ch : text) if (ch == kObject) ch = u' ';
+            for (auto& p : paras)
+                for (auto& ch : p.text) if (ch == kObject) ch = u' ';
             if (hfColor_ >= 0 && hfColor_ != 0 && sp.hfColor < 0) sp.hfColor = hfColor_;
-            if (hdr) {
-                sp.header = text;
-                if (page) sp.pageNumbers = 3;
-            } else {
-                sp.footer = text;
-                if (page && sp.pageNumbers == 0) sp.pageNumbers = pageAlignRight_ ? 2 : 1;
-            }
-            if (paras > 4) res.report.add("headers");
+            applyHeaderFooter(sp, hdr, paras);
+            if (paras.size() > 4) res.report.add("headers");
         }
         return sp;
     }
-    bool pageAlignRight_ = false;
     int64_t hfColor_ = -1;
 
-    void headerFooterText(const std::string& part, Text& text, bool& page, int& paras) {
+    // The paragraphs of a header or footer part: plain text, page fields as "{PAGE}" and "{PAGES}".
+    void headerFooterText(const std::string& part, std::vector<HfPara>& paras) {
         pugi::xml_document x;
         if (!loadXml(zip, part, x)) return;
         auto savedRels = rels;
@@ -964,34 +983,18 @@ struct Reader {
         std::vector<Block>* keep = out;
         std::vector<Block> tmp;
         out = &tmp;
-        bool savedSkip = skipFieldResults, savedPage = sawPageField;
         int savedFields = fields, savedImages = images, savedShapes = shapes, savedTables = tables;
-        skipFieldResults = true;
-        sawPageField = false;
-        pageAlignRight_ = false;
         int savedDepth = depth;
         depth = 1;   // no page breaks or sections from here
         for (pugi::xml_node c = x.document_element().first_child(); c; c = c.next_sibling()) {
-            if (is(c, "p")) {
-                bool before = sawPageField;
-                paragraph(c);
-                if (!before && sawPageField) {
-                    PProps p;
-                    parsePPr(child(c, "pPr"), p);
-                    pageAlignRight_ = p.jc == Align::Right;
-                }
-            } else if (is(c, "tbl") || is(c, "sdt")) {
-                bodyContent(c);
-            }
+            if (is(c, "p")) paragraph(c);
+            else if (is(c, "tbl") || is(c, "sdt")) bodyContent(c);
         }
         depth = savedDepth;
         fields = savedFields;
         images = savedImages;
         shapes = savedShapes;
         tables = savedTables;
-        page = sawPageField;
-        sawPageField = savedPage;
-        skipFieldResults = savedSkip;
         out = keep;
         rels = savedRels;
         for (auto& b : tmp) {
@@ -1005,9 +1008,8 @@ struct Reader {
             }
             size_t s = t.find_first_not_of(u" \n"), e = t.find_last_not_of(u" \n");
             if (s == Text::npos) continue;
-            if (!text.empty()) text += u'\n';
-            text += t.substr(s, e - s + 1);
-            ++paras;
+            Align al = b.pf.align == Align::Unset ? prof.styles[(int)b.style].align : b.pf.align;
+            paras.push_back({t.substr(s, e - s + 1), al});
         }
     }
 
@@ -1804,7 +1806,24 @@ struct Writer {
 
     std::set<uint64_t> lastHfMedia_;
     // floats: 0 none, 1 "every page" ones, 2 also "every page except the first"
-    std::string hfPart(bool header, const Text& text, int8_t pageNumbers, int64_t color = -1, int floats = 0) {
+    // The runs of a header or footer: its lines, with "{PAGE}" and "{PAGES}" written as real fields.
+    static std::string hfRuns(const Text& text, const std::string& rpr) {
+        if (!hasPageField(text)) return "<w:r>" + rpr + runText(text) + "</w:r>";
+        std::string x;
+        size_t i = 0;
+        while (i <= text.size()) {
+            size_t e = text.find(u'\n', i);
+            if (e == Text::npos) e = text.size();
+            if (i > 0) x += "<w:r>" + rpr + "<w:br/></w:r>";
+            for (auto& p : splitPageFields(text.substr(i, e - i))) {
+                if (p.field == 0) x += "<w:r>" + rpr + runText(p.text) + "</w:r>";
+                else x += std::string("<w:fldSimple w:instr=\"") + (p.field == 1 ? " PAGE " : " NUMPAGES ") + "\"><w:r>" + rpr + "<w:t>1</w:t></w:r></w:fldSimple>";
+            }
+            i = e + 1;
+        }
+        return x;
+    }
+    std::string hfPart(bool header, const Text& text, int8_t pageNumbers, int64_t color = -1, int floats = 0, int8_t align = 1) {
         std::string x = std::string(kXmlHead) + (header ? "<w:hdr" : "<w:ftr") + " xmlns:w=\"" + kNsW + "\" xmlns:r=\"" + kNsR + "\"" + kNsDraw + ">";
         lastHfMedia_.clear();
         if (floats) {
@@ -1820,7 +1839,9 @@ struct Writer {
         if (color >= 0) snprintf(col, sizeof(col), "<w:color w:val=\"%06X\"/>", (unsigned)(color & 0xFFFFFF));
         std::string rpr = std::string("<w:rPr>") + col + "<w:sz w:val=\"20\"/><w:szCs w:val=\"20\"/></w:rPr>";
         bool pageHere = header ? pageNumbers == 3 : (pageNumbers == 1 || pageNumbers == 2);
-        if (!text.empty()) x += "<w:p><w:pPr><w:spacing w:after=\"0\"/><w:jc w:val=\"center\"/></w:pPr><w:r>" + rpr + runText(text) + "</w:r></w:p>";
+        if (!text.empty())
+            x += std::string("<w:p><w:pPr><w:spacing w:after=\"0\"/><w:jc w:val=\"") + (align == 0 ? "left" : align == 2 ? "right" : "center") + "\"/></w:pPr>" +
+                 hfRuns(text, rpr) + "</w:p>";
         if (pageHere) {
             const char* jc = pageNumbers == 1 ? "center" : "right";
             x += std::string("<w:p><w:pPr><w:spacing w:after=\"0\"/><w:jc w:val=\"") + jc + "\"/></w:pPr><w:fldSimple w:instr=\" PAGE \"><w:r>" + rpr + "<w:t>1</w:t></w:r></w:fldSimple></w:p>";
@@ -1845,15 +1866,15 @@ struct Writer {
         bool hdr = !s.header.empty() || s.pageNumbers == 3 || flo;
         bool ftr = !s.footer.empty() || s.pageNumbers == 1 || s.pageNumbers == 2;
         bool title = s.firstDifferent || abf;
-        if (hdr) x += "<w:headerReference w:type=\"default\" r:id=\"" + hfRef(true, hfPart(true, s.header, s.pageNumbers, s.hfColor, 2)) + "\"/>";
-        if (ftr) x += "<w:footerReference w:type=\"default\" r:id=\"" + hfRef(false, hfPart(false, s.footer, s.pageNumbers, s.hfColor)) + "\"/>";
+        if (hdr) x += "<w:headerReference w:type=\"default\" r:id=\"" + hfRef(true, hfPart(true, s.header, s.pageNumbers, s.hfColor, 2, s.headerAlign)) + "\"/>";
+        if (ftr) x += "<w:footerReference w:type=\"default\" r:id=\"" + hfRef(false, hfPart(false, s.footer, s.pageNumbers, s.hfColor, 0, s.footerAlign)) + "\"/>";
         // first page: no header text when it differs, no "except the first" pictures either way
         if (title && hdr)
             x += "<w:headerReference w:type=\"first\" r:id=\"" +
-                 hfRef(true, s.firstDifferent ? hfPart(true, {}, 0, -1, 1) : hfPart(true, s.header, s.pageNumbers, s.hfColor, 1)) + "\"/>";
+                 hfRef(true, s.firstDifferent ? hfPart(true, {}, 0, -1, 1) : hfPart(true, s.header, s.pageNumbers, s.hfColor, 1, s.headerAlign)) + "\"/>";
         if (title && ftr)
             x += "<w:footerReference w:type=\"first\" r:id=\"" +
-                 hfRef(false, s.firstDifferent ? hfPart(false, {}, 0) : hfPart(false, s.footer, s.pageNumbers, s.hfColor)) + "\"/>";
+                 hfRef(false, s.firstDifferent ? hfPart(false, {}, 0) : hfPart(false, s.footer, s.pageNumbers, s.hfColor, 0, s.footerAlign)) + "\"/>";
         x += "<w:pgSz w:w=\"" + std::to_string(s.width()) + "\" w:h=\"" + std::to_string(s.height()) + "\"" +
              (s.landscape ? " w:orient=\"landscape\"" : "") + "/>";
         x += "<w:pgMar w:top=\"" + std::to_string(s.marginT) + "\" w:right=\"" + std::to_string(s.marginR) + "\" w:bottom=\"" +

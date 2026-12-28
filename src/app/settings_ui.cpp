@@ -321,7 +321,7 @@ struct SettingsDialog : Dialog {
         y += 30;
         float bw = buttonWidth(c, tr(S::SetOpenFolder));
         if (button(c, makeId("set-openfolder"), {L, y, bw, theme::buttonH}, tr(S::SetOpenFolder), Btn::Secondary))
-            ShellExecuteW(nullptr, L"open", a.lib.dataDir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            a.openFolder(a.lib.dataDir());
         y += theme::buttonH + 20;
         g.textWrapped(tr(S::SetDataHint), {L, y, W, 80}, Font::Caption, snow3);
     }

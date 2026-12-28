@@ -373,6 +373,8 @@ bool Gfx::createTarget() {
 }
 
 void Gfx::releaseDevice() {
+    layerDepth_ = 0;
+    drawing_ = false;
     if (dc_) dc_->SetTarget(nullptr);
     target_.Reset();
     brush_.Reset();
@@ -881,14 +883,15 @@ void Gfx::pushOpacity(float a) {
     lp.maskTransform = identity();
     lp.opacity = std::clamp(a, 0.0f, 1.0f);
     lp.layerOptions = D2D1_LAYER_OPTIONS1_NONE;
+    if (!dc_ || !drawing_) return;   // no device (lost mid-frame): nothing to draw on, nothing to pop later
     dc_->PushLayer(&lp, nullptr);
     ++layerDepth_;
 }
 
 void Gfx::popOpacity() {
     if (layerDepth_ <= 0) return;
-    dc_->PopLayer();
     --layerDepth_;
+    if (dc_ && drawing_) dc_->PopLayer();
 }
 
 void Gfx::pushTranslate(float dx, float dy) {

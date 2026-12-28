@@ -73,7 +73,9 @@ struct SectionProps {
     bool landscape = false;                         // swaps width and height
     int32_t marginT = 1134, marginB = 1134, marginL = 1134, marginR = 1134;   // 20 mm
     int32_t headerDist = 709, footerDist = 709;
-    Text header, footer;                            // simple one-paragraph header and footer (ADR-0013)
+    Text header, footer;                            // header and footer text, lines split by '\n' (ADR-0013);
+                                                    // "{PAGE}" and "{PAGES}" in it are the page number and the page count
+    int8_t headerAlign = 1, footerAlign = 1;        // 0 left, 1 centre, 2 right
     int8_t pageNumbers = 0;                         // 0 none, 1 bottom center, 2 bottom right, 3 top right
     bool firstDifferent = false;
     int64_t hfColor = -1;                           // header and footer text 0xRRGGBB, -1 = muted text colour
@@ -170,6 +172,15 @@ struct Float {
     std::string name;
     bool operator==(const Float&) const = default;
 };
+// Page fields of headers and footers: "Page {PAGE} of {PAGES}" is drawn as "Page 3 of 12" on the third page.
+extern const char16_t kPageField[];    // "{PAGE}"
+extern const char16_t kPagesField[];   // "{PAGES}"
+bool hasPageField(const Text& t);
+Text expandPageFields(const Text& t, int page, int pages);
+// One line of a header or footer cut into literal text and fields, for writers that have real fields.
+struct HfPiece { Text text; int field = 0; };   // field: 0 text, 1 page number, 2 page count
+std::vector<HfPiece> splitPageFields(const Text& line);
+
 bool floatOnPage(const Float& f, int page, int pageCount);     // page rules only (1-based page)
 std::vector<int> parsePageList(const std::string& s);           // "1, 3, 5-7" -> 1 3 5 6 7
 
