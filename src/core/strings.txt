@@ -110,6 +110,27 @@ CellsScopeCol|Column|Столбцу
 CellsScopeCols|Columns|Столбцам
 CellsScopeTable|Whole table|Всей таблице
 CellsLinesKeep|As is|Как есть
+CellsLinesLeft|Left|Слева
+CellsLinesRight|Right|Справа
+CellsAction|What to do with these lines|Что сделать с этими линиями
+CellsActionSet|Draw the line|Поставить линию
+CellsActionClear|Remove the line|Убрать линию
+InkBlack|Black|Чёрный
+InkGraphite|Graphite|Графит
+InkSlate|Slate|Сланец
+InkGrey|Grey|Серый
+InkSilver|Light grey|Светло-серый
+InkNavy|Navy|Тёмно-синий
+InkSteel|Steel blue|Стальной синий
+InkPine|Pine green|Хвойный зелёный
+InkOchre|Ochre|Охра
+InkBrick|Brick|Кирпичный
+InkWine|Burgundy|Бордовый
+InkPlum|Plum|Сливовый
+InkWhite|White|Белый
+CellsFillLight|Light|Светлые
+CellsFillPastel|Pastel|Пастельные
+CellsFillDark|For headings, with white text|Для заголовков, под белый текст
 CellsFill|Background|Фон
 CellsKeep|Keep|Не менять
 CellsNoFill|No background|Без фона

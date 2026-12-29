@@ -400,7 +400,15 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
     bool dark = profile_.darkPaper();
     uint32_t p = (uint32_t)L.pre;
     if (!g.dc()) return L;
-    lay->SetDrawingEffect(brushFor(g, base.color), {0, (UINT32)text.size()});
+    // Text of automatic colour turns white in a cell with a dark background, as in Word (ADR-0028): a heading
+    // row of a deep tone needs no separate change of the text colour. A colour the person chose stays.
+    bool onDarkCell = false;
+    if (!dark && b.cell.in() && b.cell.shade >= 0) {
+        uint32_t s = (uint32_t)b.cell.shade;
+        onDarkCell = 0.299f * ((s >> 16) & 255) + 0.587f * ((s >> 8) & 255) + 0.114f * (s & 255) < 140.0f;
+    }
+    uint32_t autoCol = onDarkCell ? 0xFFFFFF : base.color;
+    lay->SetDrawingEffect(brushFor(g, autoCol), {0, (UINT32)text.size()});
     for (auto& r : b.runs) {
         DWRITE_TEXT_RANGE rg{p, (UINT32)r.len};
         p += (uint32_t)r.len;
@@ -411,9 +419,9 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
         if (rc.italic != base.italic) lay->SetFontStyle(rc.italic ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL, rg);
         if (rc.underline) lay->SetUnderline(TRUE, rg);
         if (rc.strike) lay->SetStrikethrough(TRUE, rg);
-        uint32_t col = rc.color;
+        uint32_t col = onDarkCell && r.fmt.color < 0 ? autoCol : rc.color;
         if (dark && r.fmt.color >= 0) col = readableOn(profile_.paper, col);
-        if (col != base.color) lay->SetDrawingEffect(brushFor(g, col), rg);
+        if (col != autoCol) lay->SetDrawingEffect(brushFor(g, col), rg);
         if (rc.vert) {
             ComPtr<IDWriteTypography> ty;
             if (SUCCEEDED(F.factory()->CreateTypography(&ty))) {
@@ -2250,38 +2258,41 @@ void DocView::tableLook(const CellLook& op) {
         int row = c.row, cl = c.col, cr = lastCol(c);
         bool inside = row >= r0 && row <= r1 && cr >= c0 && cl <= c1;
         bool cols = cr >= c0 && cl <= c1, rws = row >= r0 && row <= r1;
+        // what the chosen sides become: the line, or nothing when they are being removed
+        BorderLine v = (op.clear || op.lines == 1) ? none : l;
         if (!inside) {
             // The side shared with the changed cells follows them: without it the neighbour's own line would
-            // still be drawn there (the heavier of two lines wins).
+            // still be drawn there (the heavier of two lines wins), and a removed line would stay.
             if (op.lines < 0 || op.lines == 6) return;
-            bool outer = op.lines == 0 || op.lines == 1 || op.lines == 2 || op.lines == 3;
-            BorderLine v = op.lines == 1 ? none : l;
+            bool outer = op.lines >= 0 && op.lines <= 3;
             if (cols && row == r0 - 1 && (outer || op.lines == 5)) c.bB = v;
             if (cols && row == r1 + 1 && (outer || op.lines == 4)) c.bT = v;
-            if (rws && cr == c0 - 1 && outer) c.bR = v;
-            if (rws && cl == c1 + 1 && outer) c.bL = v;
+            if (rws && cr == c0 - 1 && (outer || op.lines == 7)) c.bR = v;
+            if (rws && cl == c1 + 1 && (outer || op.lines == 8)) c.bL = v;
             return;
         }
         if (op.fill >= -1) c.shade = op.fill;
         bool top = row == r0, bottom = row == r1, left = cl <= c0, right = cr >= c1;
         switch (op.lines) {
-            case 0: c.bT = c.bL = c.bB = c.bR = l; break;
-            case 1: c.bT = c.bL = c.bB = c.bR = none; break;
+            case 0:
+            case 1: c.bT = c.bL = c.bB = c.bR = v; break;
             case 2: c.bT = c.bL = c.bB = c.bR = none; [[fallthrough]];
             case 3:
-                if (top) c.bT = l;
-                if (bottom) c.bB = l;
-                if (left) c.bL = l;
-                if (right) c.bR = l;
+                if (top) c.bT = v;
+                if (bottom) c.bB = v;
+                if (left) c.bL = v;
+                if (right) c.bR = v;
                 break;
-            case 4: if (bottom) c.bB = l; break;
-            case 5: if (top) c.bT = l; break;
+            case 4: if (bottom) c.bB = v; break;
+            case 5: if (top) c.bT = v; break;
             case 6:
-                if (!top) c.bT = l;
-                if (!bottom) c.bB = l;
-                if (!left) c.bL = l;
-                if (!right) c.bR = l;
+                if (!top) c.bT = v;
+                if (!bottom) c.bB = v;
+                if (!left) c.bL = v;
+                if (!right) c.bR = v;
                 break;
+            case 7: if (left) c.bL = v; break;
+            case 8: if (right) c.bR = v; break;
             default: break;
         }
     });

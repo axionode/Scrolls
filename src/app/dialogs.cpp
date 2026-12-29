@@ -1063,8 +1063,8 @@ std::unique_ptr<Dialog> makeParagraphDialog(App&, OpenDoc& d) { return std::make
 namespace {
 
 const uint8_t kLineWeights[] = {4, 6, 8, 12, 18, 24, 36};   // eighths of a point: 0.5 … 4.5 pt
-const uint32_t kLineColors[] = {0x000000, 0x404040, 0x7F7F7F, 0xBFBFBF, 0xC00000, 0xE36C09, 0x9C6500, 0x00703C, 0x0F6FC6, 0x1F3864, 0x7030A0};
-const uint32_t kCellFills[] = {0xF2F2F2, 0xD9D9D9, 0xBFBFBF, 0xDDEBF7, 0xBDD7EE, 0xE2EFDA, 0xC6E0B4, 0xFFF2CC, 0xFFE699, 0xFCE4D6, 0xF8CBAD, 0xE4DFEC};
+const auto& kLineColors = kInkPalette;
+const auto& kCellFills = kFillPalette;
 
 // Thickness, kind and colour of a line: the three rows both windows share. Returns the height it took.
 struct LinePick {
@@ -1099,7 +1099,7 @@ struct LinePick {
         float x = L + aw + 12;
         for (int k = 0; k < (int)std::size(kLineColors); ++k) {
             if (swatch(c, makeId(key, (Id)(10 + k)), {x, y + 2, 26, 26}, rgb(kLineColors[k]), color == (int64_t)kLineColors[k])) color = kLineColors[k];
-            x += 32;
+            x += 31;
         }
         y += 30 + 16;
     }
@@ -1169,7 +1169,8 @@ struct CellsDialog : Dialog {
     bool multi = false, manyRows = false, manyCols = false;
     int scope = 0;
     int64_t fill = -2;   // -2 keep, -1 none
-    int lines = 0;       // 0 keep, then all, outside, inside, bottom, top, none
+    int lines = 0;       // 0 keep, then all, outside, inside, top, bottom, left, right
+    int action = 0;      // 0 draw the line, 1 remove it
     LinePick pick;
     explicit CellsDialog(OpenDoc& doc) : d(doc) {
         uint32_t t;
@@ -1184,7 +1185,7 @@ struct CellsDialog : Dialog {
     float width() const override { return 660; }
     float height(App& a) const override {
         float hint = a.gfx.wrappedHeight(tr(S::CellsHint), Font::Caption, width() - 56);
-        return 62 + hint + 18 + (24 + 32 + 16) + (24 + 30 + 16) + (24 + 32 + 16) + LinePick::height() + 6 + theme::buttonH + 24;
+        return 62 + hint + 18 + (24 + 32 + 16) + (24 + 3 * 31 + 14) + (24 + 32 + 12 + 32 + 16) + LinePick::height() + 6 + theme::buttonH + 24;
     }
     void draw(App& a, Ctx& c, const Rect& r) override {
         Gfx& g = a.gfx;
@@ -1203,29 +1204,33 @@ struct CellsDialog : Dialog {
         g.text(tr(S::CellsFill), {L, y, W, 20}, Font::BodyStrong, snow2);
         y += 24;
         {
-            float kw = buttonWidth(c, tr(S::CellsKeep)), nw = buttonWidth(c, tr(S::CellsNoFill));
+            float kw = std::max(buttonWidth(c, tr(S::CellsKeep)), buttonWidth(c, tr(S::CellsNoFill)));
             if (button(c, makeId("cells-keep"), {L, y, kw, 30}, tr(S::CellsKeep), fill == -2 ? Btn::Primary : Btn::Ghost)) fill = -2;
-            if (button(c, makeId("cells-nofill"), {L + kw + 8, y, nw, 30}, tr(S::CellsNoFill), fill == -1 ? Btn::Primary : Btn::Ghost)) fill = -1;
-            float x = L + kw + 8 + nw + 12;
-            // small sheets of the colour: a cell background is a pale tint, a round dot does not show it
+            if (button(c, makeId("cells-nofill"), {L, y + 36, kw, 30}, tr(S::CellsNoFill), fill == -1 ? Btn::Primary : Btn::Ghost)) fill = -1;
+            // three rows of eight small sheets: light neutrals, pastels, deep tones for a heading row
+            static const S rows[] = {S::CellsFillLight, S::CellsFillPastel, S::CellsFillDark};
+            float gx = L + kw + 20;
             for (int k = 0; k < (int)std::size(kCellFills); ++k) {
-                Rect q{x, y + 2, 26, 26};
+                Rect q{gx + (k % 8) * 31.0f, y + (k / 8) * 31.0f, 26, 26};
                 Id id = makeId("cells-fill", (Id)k);
-                bool on = fill == (int64_t)kCellFills[k];
                 if (hoverArea(c, id, q, 4, night3)) fill = kCellFills[k];
                 g.fillRound({q.x + 2, q.y + 2, 22, 22}, 3, rgb(kCellFills[k]));
-                if (on) g.strokeRound({q.x - 1, q.y - 1, 28, 28}, 5, look.accent, 2.0f);
-                x += 31;
+                if (fill == (int64_t)kCellFills[k]) g.strokeRound({q.x - 1, q.y - 1, 28, 28}, 5, look.accent, 2.0f);
             }
+            for (int k = 0; k < 3; ++k) g.text(tr(rows[k]), {gx + 8 * 31 + 10, y + k * 31.0f, L + W - (gx + 8 * 31 + 10), 26}, Font::Caption, snow3);
         }
-        y += 30 + 16;
+        y += 3 * 31 + 14;
         g.text(tr(S::CellsLines), {L, y, W, 20}, Font::BodyStrong, snow2);
         y += 24;
         lines = segmented(c, makeId("cells-lines"), {L, y, W, 32},
-                          {tr(S::CellsLinesKeep), tr(S::CellsLinesAll), tr(S::CellsLinesOuter), tr(S::CellsLinesInner), tr(S::CellsLinesBottom), tr(S::CellsLinesTop),
-                           tr(S::CellsLinesNone)}, lines);
+                          {tr(S::CellsLinesKeep), tr(S::CellsLinesAll), tr(S::CellsLinesOuter), tr(S::CellsLinesInner), tr(S::CellsLinesTop), tr(S::CellsLinesBottom),
+                           tr(S::CellsLinesLeft), tr(S::CellsLinesRight)}, lines);
+        y += 32 + 12;
+        g.pushOpacity(lines == 0 ? 0.45f : 1.0f);
+        action = segmented(c, makeId("cells-action"), {L, y, W, 32}, {tr(S::CellsActionSet), tr(S::CellsActionClear)}, action);
+        g.popOpacity();
         y += 32 + 16;
-        g.pushOpacity(lines == 0 || lines == 6 ? 0.45f : 1.0f);
+        g.pushOpacity(lines == 0 || action == 1 ? 0.45f : 1.0f);
         pick.draw(c, g, "cells-pick", L, W, y);
         g.popOpacity();
         float by = r.b() - 24 - theme::buttonH;
@@ -1235,8 +1240,9 @@ struct CellsDialog : Dialog {
             editor::DocView::CellLook op;
             op.scope = scope;
             op.fill = fill;
-            static const int map[] = {-1, 0, 3, 6, 4, 5, 1};
-            op.lines = map[std::clamp(lines, 0, 6)];
+            static const int map[] = {-1, 0, 3, 6, 5, 4, 7, 8};
+            op.lines = map[std::clamp(lines, 0, 7)];
+            op.clear = action == 1;
             op.line = pick.line();
             op.color = pick.color;
             OpenDoc* od = &d;

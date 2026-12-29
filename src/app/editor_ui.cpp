@@ -20,7 +20,7 @@ namespace {
 const S kStyleNames[] = {S::StyleNormal, S::StyleTitle, S::StyleH1, S::StyleH2, S::StyleH3, S::StyleH4, S::StyleH5, S::StyleH6,
                          S::StyleQuote, S::StyleCode};
 const int kSizes[] = {8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48, 72};
-const uint32_t kTextColors[] = {0x000000, 0x404040, 0x7F7F7F, 0xC00000, 0xE36C09, 0x9C6500, 0x00703C, 0x0F6FC6, 0x1F3864, 0x7030A0};
+const auto& kTextColors = kInkPalette;   // the same calm set as for lines (ADR-0028)
 const uint32_t kMarkColors[] = {0xFFF2A8, 0xC6F0C2, 0xBFE3FF, 0xFFD3E2, 0xFFDDB3, 0xE0E0E0};
 
 std::wstring tip(S name, const wchar_t* keys, S desc) {
@@ -207,8 +207,11 @@ void App::drawEditor(const Rect& area) {
             std::vector<DropItem> items;
             DropItem a{tr(S::ColorAuto)};
             items.push_back(a);
-            for (uint32_t c : kTextColors) { DropItem it{L"#" + fromUtf8([&] { char b[8]; snprintf(b, 8, "%06X", c); return std::string(b); }())}; it.color = rgb(c); items.push_back(it); }
-            ctx.openList(id, r, items, -1, 160);
+            // names, not codes: the list is read by a person choosing a colour
+            static const S names[] = {S::InkBlack, S::InkGraphite, S::InkSlate, S::InkGrey, S::InkSilver, S::InkNavy, S::InkSteel, S::InkPine,
+                                      S::InkOchre, S::InkBrick, S::InkWine, S::InkPlum, S::InkWhite};
+            for (size_t k = 0; k < std::size(kTextColors); ++k) { DropItem it{tr(names[k])}; it.color = rgb(kTextColors[k]); items.push_back(it); }
+            ctx.openList(id, r, items, -1, 210);
         }
         int res;
         if (ctx.takeListResult(id, res)) {

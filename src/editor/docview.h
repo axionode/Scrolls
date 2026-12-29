@@ -116,8 +116,9 @@ public:
     void tableBorders(BorderSet set);
     // The look of table cells in one step (ADR-0028). scope: 0 the selected cells (or the cell of the caret),
     // 1 their rows, 2 their columns, 3 the whole table. lines: -1 keep, 0 all sides, 1 none, 2 outside only
-    // (inner lines go), 3 outside (inner lines stay), 4 bottom, 5 top, 6 inside only. fill: -2 keep, -1 none.
-    struct CellLook { int scope = 0; int lines = -1; doc::BorderLine line = doc::kThinLine; int64_t color = -1; int64_t fill = -2; };
+    // (inner lines go), 3 outside (inner lines stay), 4 bottom, 5 top, 6 inside only, 7 left, 8 right.
+    // clear removes the chosen lines instead of drawing them. fill: -2 keep, -1 none.
+    struct CellLook { int scope = 0; int lines = -1; doc::BorderLine line = doc::kThinLine; int64_t color = -1; int64_t fill = -2; bool clear = false; };
     void tableLook(const CellLook& op);
     // The cells the selection covers: a rectangle between the cell where it starts and the cell where it ends.
     // multi is false while the selection stays inside one cell.

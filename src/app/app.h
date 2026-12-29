@@ -240,6 +240,15 @@ std::unique_ptr<Dialog> makeSettingsDialog(App& a);
 std::unique_ptr<Dialog> makeTableDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makeParagraphDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makeRuleDialog(App& a, OpenDoc& d);
+// The colours offered for text, lines and cell backgrounds (ADR-0028): calm business tones that go together.
+// Text and lines: neutrals first, then muted colours, white last (for dark heading rows).
+inline constexpr uint32_t kInkPalette[] = {0x000000, 0x2B2F36, 0x44546A, 0x6B7280, 0x9AA0A6, 0x1F3A5F, 0x2E5E8C, 0x2F6B5A,
+                                           0x8A6A1F, 0xA04A3C, 0x8C3B4A, 0x5B4B8A, 0xFFFFFF};
+// Backgrounds, three rows of eight: light neutrals, pastels, deep tones for heading rows under white text.
+inline constexpr uint32_t kFillPalette[] = {
+    0xF7F7F5, 0xF0EFEB, 0xE6E4DF, 0xDADCE0, 0xECEFF1, 0xE3E7EB, 0xF4F0E6, 0xEBE5DA,
+    0xE4EDF6, 0xD6E4F0, 0xDCEBE7, 0xE3EEDC, 0xF6F0D8, 0xF7E8DA, 0xF3E0DF, 0xE7E2F0,
+    0x2F3E4E, 0x44546A, 0x5F6B7A, 0x3E5C76, 0x4A6F64, 0x8A7347, 0x8E5F55, 0x675C8C};
 std::unique_ptr<Dialog> makeCellsDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makePageSetupDialog(App& a, OpenDoc& d, int sectBlock);
 // Line spacings offered in the toolbar and the Format menu, in percent of a single line.

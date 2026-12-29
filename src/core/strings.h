@@ -112,6 +112,27 @@
     X(CellsScopeCols, L"Columns", L"Столбцам") \
     X(CellsScopeTable, L"Whole table", L"Всей таблице") \
     X(CellsLinesKeep, L"As is", L"Как есть") \
+    X(CellsLinesLeft, L"Left", L"Слева") \
+    X(CellsLinesRight, L"Right", L"Справа") \
+    X(CellsAction, L"What to do with these lines", L"Что сделать с этими линиями") \
+    X(CellsActionSet, L"Draw the line", L"Поставить линию") \
+    X(CellsActionClear, L"Remove the line", L"Убрать линию") \
+    X(InkBlack, L"Black", L"Чёрный") \
+    X(InkGraphite, L"Graphite", L"Графит") \
+    X(InkSlate, L"Slate", L"Сланец") \
+    X(InkGrey, L"Grey", L"Серый") \
+    X(InkSilver, L"Light grey", L"Светло-серый") \
+    X(InkNavy, L"Navy", L"Тёмно-синий") \
+    X(InkSteel, L"Steel blue", L"Стальной синий") \
+    X(InkPine, L"Pine green", L"Хвойный зелёный") \
+    X(InkOchre, L"Ochre", L"Охра") \
+    X(InkBrick, L"Brick", L"Кирпичный") \
+    X(InkWine, L"Burgundy", L"Бордовый") \
+    X(InkPlum, L"Plum", L"Сливовый") \
+    X(InkWhite, L"White", L"Белый") \
+    X(CellsFillLight, L"Light", L"Светлые") \
+    X(CellsFillPastel, L"Pastel", L"Пастельные") \
+    X(CellsFillDark, L"For headings, with white text", L"Для заголовков, под белый текст") \
     X(CellsFill, L"Background", L"Фон") \
     X(CellsKeep, L"Keep", L"Не менять") \
     X(CellsNoFill, L"No background", L"Без фона") \
