@@ -203,7 +203,7 @@ void App::reloadUnclosed() {
 // ---------------------------------------------------------------- documents
 
 doc::Profile App::profileFor(const doc::Document& d) const {
-    if (d.profile == doc::ProfileMode::Custom) return custom_;
+    if (d.profile == doc::ProfileMode::Custom) return doc::themeColors(custom_);   // colours only, also for a theme saved by an older build
     return doc::classicProfile();
 }
 
@@ -508,6 +508,15 @@ void App::runCommand(int cmd) {
         case CmdView100: if (d) d->view.setZoom(1.0f); break;
         case CmdLangEn: setLanguage(0); break;
         case CmdLangRu: setLanguage(1); break;
+        case CmdViewThemeClassic: case CmdViewThemeCustom:
+            if (d && !d->book) {
+                doc::ProfileMode m = cmd == CmdViewThemeCustom ? doc::ProfileMode::Custom : doc::ProfileMode::Classic;
+                if (d->doc.profile != m) {
+                    d->view.apply(doc::editProfile(d->doc, m, d->doc.customProfile));
+                    applyProfile(*d);
+                }
+            }
+            break;
         case CmdHelpKeys: showDialog(makeKeysDialog()); break;
         case CmdHelpAbout: showDialog(makeAboutDialog()); break;
         case CmdNone: break;
@@ -658,6 +667,19 @@ std::vector<MenuItem> App::menuItems(int menu) {
             zoom.sub.push_back(item(S::CmdZoom, CmdViewFitWidth, Icon::None, nullptr));
             zoom.sub.back().text = lang() == Lang::Ru ? L"По ширине" : L"Fit width";
             v.push_back(zoom);
+            {
+                // the look of the sheet: white Classic or the dark theme (colours only)
+                bool isDoc = hasDoc && !isSheet;
+                bool dark = isDoc && active()->doc.profile == doc::ProfileMode::Custom;
+                MenuItem th = item(S::CmdTheme, CmdNone, Icon::Layers, nullptr, isDoc);
+                MenuItem cl = item(S::ProfileClassic, CmdViewThemeClassic, Icon::None, nullptr, isDoc);
+                cl.checked = isDoc && !dark;
+                MenuItem cu = item(S::ProfileNordic, CmdViewThemeCustom, Icon::None, nullptr, isDoc);
+                if (!custom_.name.empty()) cu.text = fromUtf8(custom_.name);
+                cu.checked = dark;
+                th.sub = {cl, cu};
+                v.push_back(th);
+            }
             v.push_back(MenuItem::sep());
             MenuItem langM = item(S::CmdLanguage, CmdNone, Icon::Globe, nullptr);
             MenuItem en = item(S::LangEnglish, CmdLangEn, Icon::None, nullptr);

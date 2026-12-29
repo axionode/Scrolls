@@ -31,6 +31,9 @@ struct Profile {
 
 Profile classicProfile();
 Profile nordicProfile();
+// A theme changes colours and the paper only: fonts, sizes, spacing and alignment stay those of Classic,
+// so switching the theme never moves a line of the document.
+Profile themeColors(const Profile& theme);
 json::Value profileToJson(const Profile& p);
 bool profileFromJson(const json::Value& v, Profile& out);
 

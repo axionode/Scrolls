@@ -66,6 +66,9 @@
     X(CmdSettings, L"Settings", L"Настройки") \
     X(CmdInvisibles, L"Hidden characters", L"Непечатные символы") \
     X(CmdZoom, L"Zoom", L"Масштаб") \
+    X(CmdTheme, L"Sheet theme", L"Тема листа") \
+    X(TipThemeToggle, L"Sheet theme: light or dark. Only colours and the background change, fonts and layout stay", L"Тема листа: светлая или тёмная. Меняются только цвета и фон, шрифты и разметка остаются") \
+    X(TipMore, L"More tools", L"Остальные инструменты") \
     X(CmdLanguage, L"Interface language", L"Язык интерфейса") \
     X(LangEnglish, L"English", L"English") \
     X(LangRussian, L"Русский", L"Русский") \
@@ -146,7 +149,7 @@
     X(TipCleanText, L"Removes extra spaces, tabs, empty lines, hidden characters, Markdown and all formatting. The result is clean Times text. Ctrl+Z undoes it", L"Убирает лишние пробелы, табы, пустые строки, невидимые символы, разметку и всё оформление. Результат: чистый текст Times. Ctrl+Z отменяет") \
     X(TipCleanKeep, L"Removes extra spaces, tabs, empty lines and hidden characters. Bold, headings, colors and fonts stay. Ctrl+Z undoes it", L"Убирает лишние пробелы, табы, пустые строки и невидимые символы. Жирный, заголовки, цвета и шрифты остаются. Ctrl+Z отменяет") \
     X(TipListsToDash, L"Turns bullets and numbering into lines that start with a short dash", L"Превращает маркеры и нумерацию в строки с коротким тире") \
-    X(TipProfile, L"Document look: as in the file, Classic (Times, white page) or your theme. Explicit formatting stays; to apply the look to all text use cleanup", L"Вид документа: как в файле, Классика (Times, белый лист) или ваша тема. Явное оформление сохраняется; чтобы применить вид ко всему тексту, используйте очистку") \
+    X(TipProfile, L"Sheet theme: Classic (white page) or the dark theme. Only colours and the background change, fonts and layout stay", L"Тема листа: Классика (белый лист) или тёмная тема. Меняются только цвета и фон, шрифты и разметка остаются") \
     X(ProfileAsFile, L"As in file", L"Как в файле") \
     X(ProfileClassic, L"Classic", L"Классика") \
     X(ProfileNordic, L"Nordic", L"Nordic") \
@@ -344,7 +347,7 @@
     X(SetClearWords, L"Clear dictionary", L"Очистить словарь") \
     X(SetWordsCleared, L"The personal dictionary is cleared, fully after a restart", L"Личный словарь очищен, полностью после перезапуска") \
     X(SetSpellHint, L"Right click an underlined word to see suggestions, add it to the dictionary or skip it. F7 turns checking on and off.", L"Щёлкните подчёркнутое слово правой кнопкой: варианты, добавить в словарь или пропустить. F7 включает и выключает проверку.") \
-    X(SetThemeHint, L"The theme button in the editor switches between Classic (white page, Times) and this theme. Export in this theme uses its fonts and sizes.", L"Кнопка темы в редакторе переключает Классику (белый лист, Times) и эту тему. Экспорт в этой теме берёт её шрифты и размеры.") \
+    X(SetThemeHint, L"The theme button in the editor switches between Classic (white page) and this theme. A theme changes colours and the background only: fonts, sizes and layout stay the same.", L"Кнопка темы в редакторе переключает Классику (белый лист) и эту тему. Тема меняет только цвета и фон: шрифты, размеры и разметка остаются прежними.") \
     X(SetThemeName, L"Name", L"Название") \
     X(SetPaper, L"Page", L"Лист") \
     X(SetTextColor, L"Text", L"Текст") \

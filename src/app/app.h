@@ -99,6 +99,7 @@ enum Cmd : int {
     CmdStyleBase = 200,        // + StyleId
     CmdLineSpacingBase = 240,  // + index in kLineSpacings
     CmdInsertSoftHyphen = 250, CmdInsertNbHyphen, CmdInsertNbSpace,
+    CmdViewThemeClassic = 256, CmdViewThemeCustom,
     CmdRecentBase = 1000,      // + index in the recent list
 };
 
@@ -145,6 +146,7 @@ public:
     void applyProfile(OpenDoc& d);
     void restoreSessionDoc(const std::string& id);
     std::vector<SessionDoc> unclosed;      // session docs not open in a tab
+    std::vector<std::string> tbOverflow_;   // toolbar buttons that did not fit, as listed under the "more" button
     bool propertiesOpen = false;
     bool facsimileOpen = false;
     bool findOpen = false, replaceOpen = false;

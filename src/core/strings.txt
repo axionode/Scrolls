@@ -64,6 +64,9 @@ CmdTemplates|Templates library|Библиотека шаблонов
 CmdSettings|Settings|Настройки
 CmdInvisibles|Hidden characters|Непечатные символы
 CmdZoom|Zoom|Масштаб
+CmdTheme|Sheet theme|Тема листа
+TipThemeToggle|Sheet theme: light or dark. Only colours and the background change, fonts and layout stay|Тема листа: светлая или тёмная. Меняются только цвета и фон, шрифты и разметка остаются
+TipMore|More tools|Остальные инструменты
 CmdLanguage|Interface language|Язык интерфейса
 LangEnglish|English|English
 LangRussian|Русский|Русский
@@ -144,7 +147,7 @@ TipPageBreak|Start a new page|Начать новую страницу
 TipCleanText|Removes extra spaces, tabs, empty lines, hidden characters, Markdown and all formatting. The result is clean Times text. Ctrl+Z undoes it|Убирает лишние пробелы, табы, пустые строки, невидимые символы, разметку и всё оформление. Результат: чистый текст Times. Ctrl+Z отменяет
 TipCleanKeep|Removes extra spaces, tabs, empty lines and hidden characters. Bold, headings, colors and fonts stay. Ctrl+Z undoes it|Убирает лишние пробелы, табы, пустые строки и невидимые символы. Жирный, заголовки, цвета и шрифты остаются. Ctrl+Z отменяет
 TipListsToDash|Turns bullets and numbering into lines that start with a short dash|Превращает маркеры и нумерацию в строки с коротким тире
-TipProfile|Document look: as in the file, Classic (Times, white page) or your theme. Explicit formatting stays; to apply the look to all text use cleanup|Вид документа: как в файле, Классика (Times, белый лист) или ваша тема. Явное оформление сохраняется; чтобы применить вид ко всему тексту, используйте очистку
+TipProfile|Sheet theme: Classic (white page) or the dark theme. Only colours and the background change, fonts and layout stay|Тема листа: Классика (белый лист) или тёмная тема. Меняются только цвета и фон, шрифты и разметка остаются
 ProfileAsFile|As in file|Как в файле
 ProfileClassic|Classic|Классика
 ProfileNordic|Nordic|Nordic
@@ -342,7 +345,7 @@ SetUserWords|Personal dictionary: %d words|Личный словарь: %d сл�
 SetClearWords|Clear dictionary|Очистить словарь
 SetWordsCleared|The personal dictionary is cleared, fully after a restart|Личный словарь очищен, полностью после перезапуска
 SetSpellHint|Right click an underlined word to see suggestions, add it to the dictionary or skip it. F7 turns checking on and off.|Щёлкните подчёркнутое слово правой кнопкой: варианты, добавить в словарь или пропустить. F7 включает и выключает проверку.
-SetThemeHint|The theme button in the editor switches between Classic (white page, Times) and this theme. Export in this theme uses its fonts and sizes.|Кнопка темы в редакторе переключает Классику (белый лист, Times) и эту тему. Экспорт в этой теме берёт её шрифты и размеры.
+SetThemeHint|The theme button in the editor switches between Classic (white page) and this theme. A theme changes colours and the background only: fonts, sizes and layout stay the same.|Кнопка темы в редакторе переключает Классику (белый лист) и эту тему. Тема меняет только цвета и фон: шрифты, размеры и разметка остаются прежними.
 SetThemeName|Name|Название
 SetPaper|Page|Лист
 SetTextColor|Text|Текст

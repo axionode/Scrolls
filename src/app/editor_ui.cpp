@@ -66,11 +66,24 @@ void App::drawEditor(const Rect& area) {
     // The left group stops where the right group (invisibles, properties, export) begins: in a narrow
     // window the buttons that do not fit are left out (they stay in the menus) instead of being drawn
     // over each other.
-    const float limit = tb.r() - 10 - 3 * 32 - 6;
-    bool full = false;
-    auto room = [&](float w) { if (!full && x + w > limit) full = true; return !full; };
+    const float limit = tb.r() - 10 - 4 * 32 - 6;   // four buttons at the right
+    bool full = false, lastItem = false;
+    // every button but the last one leaves room for the "more" button that lists what did not fit
+    auto room = [&](float w) { if (!full && x + w > limit - (lastItem ? 0 : 32)) full = true; return !full; };
+    // What does not fit goes under the "more" button; a pick from that list presses the button by its key.
+    std::string picked;
+    {
+        int res;
+        if (ctx.takeListResult(makeId("tb-more"), res) && res >= 0 && res < (int)tbOverflow_.size()) picked = tbOverflow_[(size_t)res];
+    }
+    std::vector<std::pair<std::string, std::wstring>> more;
+    auto hidden = [&](const char* key, const std::wstring& name) {
+        size_t cut = std::min(name.find(L'\n'), name.find(L"   "));
+        more.push_back({key, name.substr(0, cut)});
+        return picked == key;
+    };
     auto ib = [&](const char* key, Icon icon, bool selected, const std::wstring& tipText, float size = 16) -> bool {
-        if (!room(30)) return false;
+        if (!room(30)) return hidden(key, tipText);
         Rect r{x, cy - 15, 30, 30};
         bool clicked = iconButton(ctx, makeId(key), r, icon, selected ? look.accent : snow2, selected, size);
         ctx.tooltip(r, tipText);
@@ -78,7 +91,7 @@ void App::drawEditor(const Rect& area) {
         return clicked;
     };
     auto drawnBtn = [&](const char* key, bool selected, const std::wstring& tipText, const std::function<void(const Rect&, Color)>& paint) -> bool {
-        if (!room(30)) return false;
+        if (!room(30)) return hidden(key, tipText);
         Rect r{x, cy - 15, 30, 30};
         bool clicked = hoverArea(ctx, makeId(key), r, radiusS, night3, selected, night3);
         paint(r, selected ? look.accent : snow2);
@@ -86,7 +99,7 @@ void App::drawEditor(const Rect& area) {
         x += 32;
         return clicked;
     };
-    auto divider = [&]() { if (!room(10)) return; g.line(x + 3, cy - 12, x + 3, cy + 12, hairlineStrong); x += 10; };
+    auto divider = [&]() { if (!room(7)) return; g.line(x + 2, cy - 12, x + 2, cy + 12, hairlineStrong); x += 7; };
 
     if (ib("tb-save", Icon::Download, false, tip(S::CmdSave, L"Ctrl+S", S::TipSave))) runCommand(CmdSaveDoc);
     if (ib("tb-undo", Icon::Return, false, tip(S::Undo, L"Ctrl+Z", S::TipUndo))) v.undo();
@@ -118,10 +131,10 @@ void App::drawEditor(const Rect& area) {
         std::vector<DropItem> items;
         for (auto s : kStyleNames) items.push_back({tr(s)});
         int sel = cb ? (int)cb->style : 0;
-        Rect r{x, cy - 15, 140, 30};
+        Rect r{x, cy - 15, 118, 30};
         if (dropdown(ctx, makeId("tb-style"), r, items, sel)) v.setStyle((doc::StyleId)sel);
         ctx.tooltip(r, tip(S::TipStyle, L"Ctrl+Alt+1..3", S::TipStyle).substr(0, std::wstring(tr(S::TipStyle)).size()));
-        x += 146;
+        x += 124;
     }
     // font
     {
@@ -138,14 +151,14 @@ void App::drawEditor(const Rect& area) {
             items.push_back(it);
             if (fams[i] == cur) sel = (int)i;
         }
-        Rect r{x, cy - 15, 168, 30};
+        Rect r{x, cy - 15, 138, 30};
         int before = sel;
         if (dropdown(ctx, makeId("tb-font"), r, items, sel) && sel != before) {
             std::string fam = toUtf8(fams[(size_t)sel]);
             v.setCharFmt([fam](doc::CharFmt& f) { f.font = fam; });
         }
         ctx.tooltip(r, tr(S::TipFont));
-        x += 174;
+        x += 144;
     }
     // size
     {
@@ -284,24 +297,41 @@ void App::drawEditor(const Rect& area) {
     if (ib("tb-fax", Icon::Stamp, facsimileOpen, tr(S::TipFacsimile))) runCommand(CmdInsertFacsimile);
     divider();
     // the three key functions get labelled buttons (ADR-0007, ADR-0008)
+    if (!full && x + 3 * 32 + 30 <= limit) lastItem = true;   // all of them fit as icons: no "more" button to keep room for
+    int labelsLeft = 3;
     auto labelBtn = [&](const char* key, const std::wstring& label, Icon icon, Color col, const std::wstring& tipText) -> bool {
         float w = g.measure(label, Font::Small) + 38;
-        bool labelled = !full && x + w <= limit;   // no room for the label: the icon alone (the tooltip names it)
-        if (!labelled) w = 34;
-        if (!room(w)) return false;
+        --labelsLeft;
+        bool labelled = !full && x + w + 6 + labelsLeft * 32 + 30 <= limit;   // a label only when the buttons after it still fit   // a label only when the buttons after it still fit   // no room for the label: the icon alone (the tooltip names it)
+        if (!labelled) w = 30;
+        if (!room(w)) return hidden(key, label);
         Rect r{x, cy - 15, w, 30};
         bool clicked = hoverArea(ctx, makeId(key), r, radiusS, night3);
         g.strokeRound(r, radiusS, hairline);
         g.icon(icon, {labelled ? r.x + 9 : r.cx() - 8, r.cy() - 8, 16, 16}, col, 1.6f);
         if (labelled) g.text(label, {r.x + 30, r.y, w - 34, r.h}, Font::Small, snow1);
         ctx.tooltip(r, tipText);
-        x += w + 6;
+        x += w + (labelled ? 6 : 2);
         return clicked;
     };
     if (labelBtn("tb-clean-a", tr(S::CleanupModeA), Icon::Sparkle, frost, tip(S::CmdCleanText, L"Ctrl+Alt+T", S::TipCleanText))) runCommand(CmdToolCleanText);
     if (labelBtn("tb-clean-b", tr(S::CleanupModeB), Icon::Sparkle, green, tip(S::CmdCleanKeep, L"Ctrl+Alt+K", S::TipCleanKeep))) runCommand(CmdToolCleanKeep);
     if (labelBtn("tb-lists", tr(S::CmdListsToDash), Icon::List, blue, tip(S::CmdListsToDash, L"Ctrl+Alt+D", S::TipListsToDash))) runCommand(CmdToolListsToDash);
+    lastItem = true;
     if (ib("tb-clean-dlg", Icon::Sliders, false, tr(S::CmdCleanDialog))) runCommand(CmdToolCleanDlg);
+    }
+    if (!more.empty()) {
+        Rect r{std::min(x, limit - 30), cy - 15, 30, 30};
+        Id id = makeId("tb-more");
+        if (hoverArea(ctx, id, r, radiusS, night3)) {
+            std::vector<DropItem> items;
+            tbOverflow_.clear();
+            for (auto& m : more) { items.push_back({m.second}); tbOverflow_.push_back(m.first); }
+            ctx.openList(id, r, items, -1, 280);
+        }
+        g.icon(Icon::Dots, {r.cx() - 8, r.cy() - 8, 16, 16}, snow2, 1.6f);
+        ctx.tooltip(r, tr(S::TipMore));
+        x = r.r() + 2;
     }
     // right side: profile, invisibles, properties, export
     {
@@ -320,16 +350,17 @@ void App::drawEditor(const Rect& area) {
         if (hoverArea(ctx, makeId("tb-inv"), ir, radiusS, night3, v.invisibles, night3)) runCommand(CmdViewInvisibles);
         g.text(L"¶", ir, Font::Subtitle, v.invisibles ? look.accent : snow2, Align::Center);
         ctx.tooltip(ir, tip(S::CmdInvisibles, L"Ctrl+Shift+8", S::TipInvisibles));
-        if (rx - 200 > x + 10) {
-            std::vector<std::wstring> items = {tr(S::ProfileClassic), custom_.name.empty() ? std::wstring(tr(S::ProfileNordic)) : fromUtf8(custom_.name)};
-            int sel = d.doc.profile == doc::ProfileMode::Custom ? 1 : 0;
-            Rect sr{rx - 196, cy - 14, 186, 28};
-            int ns = segmented(ctx, makeId("tb-profile"), sr, items, sel);
-            if (ns != sel) {
-                v.apply(doc::editProfile(d.doc, ns == 1 ? doc::ProfileMode::Custom : doc::ProfileMode::Classic, d.doc.customProfile));
-                applyProfile(d);
-            }
-            ctx.tooltip(sr, tr(S::TipProfile));
+        {
+            // the sheet theme: one button with a small sheet in the colour of the paper (also in the View menu)
+            rx -= 32;
+            Rect r{rx, cy - 15, 30, 30};
+            bool dark = d.doc.profile == doc::ProfileMode::Custom;
+            if (hoverArea(ctx, makeId("tb-theme"), r, radiusS, night3, dark, night3)) runCommand(dark ? CmdViewThemeClassic : CmdViewThemeCustom);
+            Rect sw{r.cx() - 6, r.cy() - 8, 12, 16};
+            g.fillRound(sw, 2, rgb(v.profile().paper));
+            g.strokeRound(sw, 2, dark ? look.accent : snow2);
+            for (int i = 0; i < 3; ++i) g.line(sw.x + 3, sw.y + 4.5f + i * 3.5f, sw.r() - 3, sw.y + 4.5f + i * 3.5f, rgb(v.profile().text), 1.0f);
+            ctx.tooltip(r, tr(S::TipThemeToggle));
         }
     }
 

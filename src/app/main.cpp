@@ -36,7 +36,9 @@ void dbg(const char* fmt, ...) {
 namespace {
 constexpr UINT_PTR kTimerCaret = 1, kTimerTick = 2;
 constexpr ULONG_PTR kCopyDataOpen = 0x5343524F;  // "SCRO": file paths from a second launch
-constexpr wchar_t kClass[] = L"ScrollsWindow";
+// A test build runs next to the real program when SCROLLS_TEST is set: its own window class and its own
+// single-instance mutex, so a file is never handed over to the window the user works in (ADR-0022).
+const wchar_t* kClass = L"ScrollsWindow";
 
 // DIPs include the interface scale from settings (ADR-0013).
 float dipScale(HWND h) {
@@ -402,7 +404,9 @@ void excludeFromWer() {
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
-    HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\Scrolls.SingleInstance");
+    bool testRun = GetEnvironmentVariableW(L"SCROLLS_TEST", nullptr, 0) > 0;
+    if (testRun) kClass = L"ScrollsTestWindow";
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, testRun ? L"Local\\Scrolls.SingleInstance.Test" : L"Local\\Scrolls.SingleInstance");
     bool alreadyRunning = GetLastError() == ERROR_ALREADY_EXISTS;
     std::vector<std::wstring> args;
     {

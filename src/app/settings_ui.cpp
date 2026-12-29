@@ -190,15 +190,7 @@ struct SettingsDialog : Dialog {
         y += 40;
         colorRow(c, {L, y, W, 32}, tr(S::SetLinkColor), link, "link");
         y += 44;
-        g.text(tr(S::SetFont), {L, y, 150, 32}, Font::Body, snow2);
-        std::vector<DropItem> items;
-        for (auto& f : fontNames) items.push_back({f});
-        dropdown(c, makeId("set-font"), {L + 160, y, 240, 32}, items, fontIdx);
-        g.text(tr(S::SetSize), {L + 420, y, 80, 32}, Font::Body, snow2);
-        FieldOpts so;
-        so.maxLen = 4;
-        textField(c, makeId("set-size"), {L + 500, y, 70, 32}, size, L"11", so);
-        y += 52;
+        y += 8;
         if (!themeError.empty()) g.text(themeError, {L, y, W, 20}, Font::Caption, red);
         y += 24;
         float aw = buttonWidth(c, tr(S::SetApplyTheme)), rw = buttonWidth(c, tr(S::SetResetTheme));
@@ -213,8 +205,6 @@ struct SettingsDialog : Dialog {
     void applyTheme(App& a) {
         uint32_t p, t, h, l;
         if (!parseHex(paper, p) || !parseHex(text, t) || !parseHex(heading, h) || !parseHex(link, l)) { themeError = tr(S::SetBadColor); return; }
-        double pt = _wtof(size.c_str());
-        if (pt < 6 || pt > 48) { themeError = tr(S::SetBadSize); return; }
         themeError.clear();
         doc::Profile np = prof;
         np.name = toUtf8(name.empty() ? L"Nordic" : name);
@@ -230,15 +220,6 @@ struct SettingsDialog : Dialog {
         np.heading = h;
         np.link = l;
         np.separator = doc::contrast(p, t) > 3 ? (uint32_t)((((p >> 16 & 0xFF) + (t >> 16 & 0xFF)) / 2) << 16 | (((p >> 8 & 0xFF) + (t >> 8 & 0xFF)) / 2) << 8 | (((p & 0xFF) + (t & 0xFF)) / 2)) : t;
-        // body font and size scale every style proportionally
-        std::string font = fontIdx >= 0 && fontIdx < (int)fontNames.size() ? toUtf8(fontNames[(size_t)fontIdx]) : prof.styles[0].font;
-        int32_t oldBase = prof.styles[(int)doc::StyleId::Normal].size, newBase = (int32_t)(pt * 20 + 0.5);
-        std::string oldFont = prof.styles[(int)doc::StyleId::Normal].font;
-        for (int i = 0; i < (int)doc::StyleId::Count; ++i) {
-            auto& s = np.styles[i];
-            if (s.font == oldFont) s.font = font;
-            s.size = std::max(120, (int32_t)((int64_t)s.size * newBase / std::max(1, oldBase)));
-        }
         a.setCustomProfile(np);
         prof = np;
         a.showToast(tr(S::SetThemeApplied));

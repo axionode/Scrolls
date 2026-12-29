@@ -69,27 +69,43 @@ Profile classicProfile() {
 }
 
 Profile nordicProfile() {
-    Profile p;
+    // Nordic Night colours over the Classic styles
+    Profile p = classicProfile();
     p.id = "nordic";
     p.name = "Nordic";
-    p.builtin = true;
     auto& S = p.styles;
-    for (auto& s : S) s = StyleDef{};
-    S[(int)StyleId::Normal] = {"Jost", 220, false, false, false, -1, Align::Left, 0, 160, 135, 0, 0, false, -1};
-    S[(int)StyleId::Title] = {"Jost", 520, true, false, false, 0x88C0D0, Align::Left, 0, 240, 110, 0, 0, true, -1};
-    S[(int)StyleId::H1] = {"Jost", 440, true, false, false, 0x88C0D0, Align::Left, 320, 140, 110, 0, 0, true, -1};
-    S[(int)StyleId::H2] = {"Jost", 340, true, false, false, 0x88C0D0, Align::Left, 260, 120, 110, 0, 0, true, -1};
-    S[(int)StyleId::H3] = {"Jost", 280, true, false, false, 0x8FBCBB, Align::Left, 200, 100, 110, 0, 0, true, -1};
-    S[(int)StyleId::H4] = {"Jost", 240, true, false, false, 0x8FBCBB, Align::Left, 160, 80, 110, 0, 0, true, -1};
-    S[(int)StyleId::H5] = {"Jost", 220, true, true, false, 0x81A1C1, Align::Left, 140, 60, 110, 0, 0, true, -1};
-    S[(int)StyleId::H6] = {"Jost", 220, false, true, false, 0x81A1C1, Align::Left, 120, 60, 110, 0, 0, true, -1};
-    S[(int)StyleId::Quote] = {"Jost", 220, false, true, false, 0xD8DEE9, Align::Left, 80, 160, 135, 0, 567, false, -1};
-    S[(int)StyleId::Code] = {"JetBrains Mono", 190, false, false, false, 0xE5E9F0, Align::Left, 0, 0, 110, 0, 0, false, 0x3B4252};
+    S[(int)StyleId::Title].color = 0x88C0D0;
+    S[(int)StyleId::H1].color = 0x88C0D0;
+    S[(int)StyleId::H2].color = 0x88C0D0;
+    S[(int)StyleId::H3].color = 0x8FBCBB;
+    S[(int)StyleId::H4].color = 0x8FBCBB;
+    S[(int)StyleId::H5].color = 0x81A1C1;
+    S[(int)StyleId::H6].color = 0x81A1C1;
+    S[(int)StyleId::Quote].color = 0xD8DEE9;
+    S[(int)StyleId::Code].color = 0xE5E9F0;
+    S[(int)StyleId::Code].shade = 0x3B4252;
     p.paper = 0x2E3440;
     p.text = 0xECEFF4;
     p.link = 0x81A1C1;
     p.separator = 0x4C566A;
     p.heading = 0x88C0D0;
+    return p;
+}
+
+Profile themeColors(const Profile& theme) {
+    Profile p = classicProfile();
+    p.id = theme.id;
+    p.name = theme.name;
+    p.builtin = theme.builtin;
+    p.paper = theme.paper;
+    p.text = theme.text;
+    p.link = theme.link;
+    p.separator = theme.separator;
+    p.heading = theme.heading;
+    for (int i = 0; i < (int)StyleId::Count; ++i) {
+        p.styles[i].color = theme.styles[i].color;
+        p.styles[i].shade = theme.styles[i].shade;
+    }
     return p;
 }
 
