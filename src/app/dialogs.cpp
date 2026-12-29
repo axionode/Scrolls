@@ -1185,7 +1185,7 @@ struct CellsDialog : Dialog {
     float width() const override { return 660; }
     float height(App& a) const override {
         float hint = a.gfx.wrappedHeight(tr(S::CellsHint), Font::Caption, width() - 56);
-        return 62 + hint + 18 + (24 + 32 + 16) + (24 + 3 * 31 + 14) + (24 + 32 + 12 + 32 + 16) + LinePick::height() + 6 + theme::buttonH + 24;
+        return 62 + hint + 18 + (24 + 32 + 16) + (24 + 6 * 27 + 14) + (24 + 32 + 12 + 32 + 16) + LinePick::height() + 6 + theme::buttonH + 24;
     }
     void draw(App& a, Ctx& c, const Rect& r) override {
         Gfx& g = a.gfx;
@@ -1207,19 +1207,20 @@ struct CellsDialog : Dialog {
             float kw = std::max(buttonWidth(c, tr(S::CellsKeep)), buttonWidth(c, tr(S::CellsNoFill)));
             if (button(c, makeId("cells-keep"), {L, y, kw, 30}, tr(S::CellsKeep), fill == -2 ? Btn::Primary : Btn::Ghost)) fill = -2;
             if (button(c, makeId("cells-nofill"), {L, y + 36, kw, 30}, tr(S::CellsNoFill), fill == -1 ? Btn::Primary : Btn::Ghost)) fill = -1;
-            // three rows of eight small sheets: light neutrals, pastels, deep tones for a heading row
-            static const S rows[] = {S::CellsFillLight, S::CellsFillPastel, S::CellsFillDark};
+            // rows of small sheets, a hue in every column: from greys and faint tints to bright and deep colours
+            static const S rows[] = {S::CellsFillGrey, S::CellsFillLight, S::CellsFillPastel, S::CellsFillSoft, S::CellsFillFlat, S::CellsFillDark};
+            const int NC = kFillCols;
             float gx = L + kw + 20;
             for (int k = 0; k < (int)std::size(kCellFills); ++k) {
-                Rect q{gx + (k % 8) * 31.0f, y + (k / 8) * 31.0f, 26, 26};
+                Rect q{gx + (k % NC) * 29.0f, y + (k / NC) * 27.0f, 26, 24};
                 Id id = makeId("cells-fill", (Id)k);
                 if (hoverArea(c, id, q, 4, night3)) fill = kCellFills[k];
-                g.fillRound({q.x + 2, q.y + 2, 22, 22}, 3, rgb(kCellFills[k]));
-                if (fill == (int64_t)kCellFills[k]) g.strokeRound({q.x - 1, q.y - 1, 28, 28}, 5, look.accent, 2.0f);
+                g.fillRound({q.x + 1, q.y + 1, 24, 22}, 3, rgb(kCellFills[k]));
+                if (fill == (int64_t)kCellFills[k]) g.strokeRound({q.x - 1, q.y - 1, 28, 26}, 5, look.accent, 2.0f);
             }
-            for (int k = 0; k < 3; ++k) g.text(tr(rows[k]), {gx + 8 * 31 + 10, y + k * 31.0f, L + W - (gx + 8 * 31 + 10), 26}, Font::Caption, snow3);
+            for (int k = 0; k < 6; ++k) g.text(tr(rows[k]), {gx + NC * 29 + 10, y + k * 27.0f, L + W - (gx + NC * 29 + 10), 24}, Font::Caption, snow3);
         }
-        y += 3 * 31 + 14;
+        y += 6 * 27 + 14;
         g.text(tr(S::CellsLines), {L, y, W, 20}, Font::BodyStrong, snow2);
         y += 24;
         lines = segmented(c, makeId("cells-lines"), {L, y, W, 32},

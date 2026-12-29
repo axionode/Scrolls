@@ -128,9 +128,12 @@ InkBrick|Brick|Кирпичный
 InkWine|Burgundy|Бордовый
 InkPlum|Plum|Сливовый
 InkWhite|White|Белый
-CellsFillLight|Light|Светлые
+CellsFillGrey|Greys|Серые
+CellsFillLight|Faint tints|Едва заметные
 CellsFillPastel|Pastel|Пастельные
-CellsFillDark|For headings, with white text|Для заголовков, под белый текст
+CellsFillSoft|Soft|Нежные цветные
+CellsFillFlat|Bright, for headings|Яркие, для заголовков
+CellsFillDark|Deep, for headings|Насыщенные, для заголовков
 CellsFill|Background|Фон
 CellsKeep|Keep|Не менять
 CellsNoFill|No background|Без фона

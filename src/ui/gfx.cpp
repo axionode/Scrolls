@@ -502,6 +502,13 @@ void Gfx::rule(float x1, float y1, float x2, float y2, Color c, float width, int
     if (snap) dc_->SetAntialiasMode(aa);
 }
 
+float Gfx::pixel() const {
+    D2D1_MATRIX_3X2_F m;
+    dc_->GetTransform(&m);
+    float k = m._11 * dpi_ / 96.0f;
+    return k > 0 ? 1.0f / k : 1.0f;
+}
+
 Rect Gfx::snapped(const Rect& r) const {
     D2D1_MATRIX_3X2_F m;
     dc_->GetTransform(&m);

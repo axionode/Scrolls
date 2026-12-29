@@ -405,7 +405,7 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
     bool onDarkCell = false;
     if (!dark && b.cell.in() && b.cell.shade >= 0) {
         uint32_t s = (uint32_t)b.cell.shade;
-        onDarkCell = 0.299f * ((s >> 16) & 255) + 0.587f * ((s >> 8) & 255) + 0.114f * (s & 255) < 140.0f;
+        onDarkCell = 0.299f * ((s >> 16) & 255) + 0.587f * ((s >> 8) & 255) + 0.114f * (s & 255) < 170.0f;
     }
     uint32_t autoCol = onDarkCell ? 0xFFFFFF : base.color;
     lay->SetDrawingEffect(brushFor(g, autoCol), {0, (UINT32)text.size()});
@@ -1796,8 +1796,20 @@ void DocView::drawPage(ui::Gfx& g, const Page& p, float, float) {
     int pageIdx = (int)(&p - pages_.data());
     for (auto& cb : p.cells)
         if (cb.shade >= 0) {
+            // A line sits on the pixel just above and to the left of the cell's corner. The background covers
+            // that pixel too: where a line was removed there is colour, not a white gap (a line that is there
+            // is drawn over it afterwards).
             Rect sr{p.mL + cb.x, cb.y, cb.w, cb.h};
-            g.fill(exporting_ ? sr : g.snapped(sr), dark ? rgbColor((uint32_t)cb.shade, 0.35f) : rgbColor((uint32_t)cb.shade));
+            if (dark) {
+                sr = g.snapped(sr);   // a translucent tint: overlapping tints would show, so it stays inside the cell
+            } else if (exporting_) {
+                sr = {sr.x - 0.34f, sr.y - 0.34f, sr.w + 0.68f, sr.h + 0.68f};
+            } else {
+                float px = g.pixel();
+                sr = g.snapped(sr);
+                sr = {sr.x - px, sr.y - px, sr.w + px, sr.h + px};
+            }
+            g.fill(sr, dark ? rgbColor((uint32_t)cb.shade, 0.35f) : rgbColor((uint32_t)cb.shade));
         }
     // Several selected cells of a table are shown as cells: a tint over each of them (ADR-0028).
     uint32_t selTable = 0;

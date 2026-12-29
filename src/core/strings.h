@@ -130,9 +130,12 @@
     X(InkWine, L"Burgundy", L"Бордовый") \
     X(InkPlum, L"Plum", L"Сливовый") \
     X(InkWhite, L"White", L"Белый") \
-    X(CellsFillLight, L"Light", L"Светлые") \
+    X(CellsFillGrey, L"Greys", L"Серые") \
+    X(CellsFillLight, L"Faint tints", L"Едва заметные") \
     X(CellsFillPastel, L"Pastel", L"Пастельные") \
-    X(CellsFillDark, L"For headings, with white text", L"Для заголовков, под белый текст") \
+    X(CellsFillSoft, L"Soft", L"Нежные цветные") \
+    X(CellsFillFlat, L"Bright, for headings", L"Яркие, для заголовков") \
+    X(CellsFillDark, L"Deep, for headings", L"Насыщенные, для заголовков") \
     X(CellsFill, L"Background", L"Фон") \
     X(CellsKeep, L"Keep", L"Не менять") \
     X(CellsNoFill, L"No background", L"Без фона") \

@@ -244,11 +244,17 @@ std::unique_ptr<Dialog> makeRuleDialog(App& a, OpenDoc& d);
 // Text and lines: neutrals first, then muted colours, white last (for dark heading rows).
 inline constexpr uint32_t kInkPalette[] = {0x000000, 0x2B2F36, 0x44546A, 0x6B7280, 0x9AA0A6, 0x1F3A5F, 0x2E5E8C, 0x2F6B5A,
                                            0x8A6A1F, 0xA04A3C, 0x8C3B4A, 0x5B4B8A, 0xFFFFFF};
-// Backgrounds, three rows of eight: light neutrals, pastels, deep tones for heading rows under white text.
+// Backgrounds, six rows of ten. Every column is one hue: grey-blue, blue, cyan, teal, green, yellow, orange, red,
+// pink, violet. The rows go from greys through faint tints, pastels and soft colours to the clean bright and deep
+// colours of flat design, which suit a heading row (text of automatic colour turns white on them).
+inline constexpr int kFillCols = 10;
 inline constexpr uint32_t kFillPalette[] = {
-    0xF7F7F5, 0xF0EFEB, 0xE6E4DF, 0xDADCE0, 0xECEFF1, 0xE3E7EB, 0xF4F0E6, 0xEBE5DA,
-    0xE4EDF6, 0xD6E4F0, 0xDCEBE7, 0xE3EEDC, 0xF6F0D8, 0xF7E8DA, 0xF3E0DF, 0xE7E2F0,
-    0x2F3E4E, 0x44546A, 0x5F6B7A, 0x3E5C76, 0x4A6F64, 0x8A7347, 0x8E5F55, 0x675C8C};
+    0xFFFFFF, 0xF5F5F5, 0xEEEEEE, 0xE0E0E0, 0xCFCFCF, 0xBDBDBD, 0x9E9E9E, 0x757575, 0x424242, 0x212121,
+    0xECEFF1, 0xE3F2FD, 0xE0F7FA, 0xE0F2F1, 0xE8F5E9, 0xFFF8E1, 0xFFF3E0, 0xFFEBEE, 0xFCE4EC, 0xF3E5F5,
+    0xCFD8DC, 0xBBDEFB, 0xB2EBF2, 0xB2DFDB, 0xC8E6C9, 0xFFECB3, 0xFFE0B2, 0xFFCDD2, 0xF8BBD0, 0xE1BEE7,
+    0xB0BEC5, 0x90CAF9, 0x80DEEA, 0x80CBC4, 0xA5D6A7, 0xFFE082, 0xFFCC80, 0xEF9A9A, 0xF48FB1, 0xCE93D8,
+    0x607D8B, 0x3498DB, 0x00ACC1, 0x1ABC9C, 0x2ECC71, 0xF1C40F, 0xE67E22, 0xE74C3C, 0xEC407A, 0x9B59B6,
+    0x34495E, 0x2980B9, 0x00838F, 0x16A085, 0x27AE60, 0xF39C12, 0xD35400, 0xC0392B, 0xC2185B, 0x8E44AD};
 std::unique_ptr<Dialog> makeCellsDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makePageSetupDialog(App& a, OpenDoc& d, int sectBlock);
 // Line spacings offered in the toolbar and the Format menu, in percent of a single line.

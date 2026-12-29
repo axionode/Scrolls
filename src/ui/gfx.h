@@ -92,6 +92,7 @@ public:
     void rule(float x1, float y1, float x2, float y2, Color c, float width = 1.0f, int kind = 0, bool snap = true);
     // the rectangle moved to whole device pixels under the current transform
     Rect snapped(const Rect& r) const;
+    float pixel() const;   // one device pixel in the units of the current transform
     void circle(float cx, float cy, float radius, Color c);
     void ring(float cx, float cy, float radius, Color c, float width);
     void arc(float cx, float cy, float radius, float a0, float a1, Color c, float width, bool roundCaps = false);
