@@ -569,11 +569,11 @@ TEST(paragraph_rule_and_enter) {
     Block c = d.makeParagraph(u"cell");
     c.cell = {1, 0, 0, 1, 0, 2000, -1, false};
     c.cell.bT = {};
-    c.cell.bB = {12, 1};
+    c.cell.bB = {12, 1, 0x112233};
     c.cell.bColor = 0x00FF00;
     d.blocks.push_back(c);
     std::vector<Block> back;
     CHECK(blocksFromJson(blocksToJson(d.blocks, nullptr), back, nullptr));
     CHECK(back.size() == d.blocks.size() && back[1].pf.ruleBottom == BorderLine{18, 0} && back[1].pf.ruleColor == 0x333333);
-    CHECK(!back.back().cell.bT.on() && back.back().cell.bB == BorderLine{12, 1} && back.back().cell.bL == kThinLine && back.back().cell.bColor == 0x00FF00);
+    CHECK(!back.back().cell.bT.on() && back.back().cell.bB == BorderLine{12, 1, 0x112233} && back.back().cell.bL == kThinLine && back.back().cell.bColor == 0x00FF00);
 }

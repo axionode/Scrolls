@@ -322,7 +322,7 @@ private:
             BorderLine* to[4] = {&b.cell.bT, &b.cell.bL, &b.cell.bB, &b.cell.bR};
             for (int q = 0; q < 4; ++q) {
                 *to[q] = cb.s[q].line();
-                if (to[q]->on() && cb.s[q].cf > 0 && colorAt(cb.s[q].cf) > 0 && b.cell.bColor < 0) b.cell.bColor = colorAt(cb.s[q].cf);
+                if (to[q]->on() && cb.s[q].cf > 0 && colorAt(cb.s[q].cf) > 0) to[q]->color = (int32_t)colorAt(cb.s[q].cf);
             }
             d_->blocks.push_back(std::move(b));
         }
@@ -1154,10 +1154,10 @@ private:
                 if (c.vmerge == 1) def += "\\clvmgf";
                 if (c.vmerge == 2) def += "\\clvmrg";
                 if (c.shade >= 0) def += "\\clcbpat" + std::to_string(colorIdx((uint32_t)c.shade));
-                if (c.ref.bT.on()) def += "\\clbrdrt" + bdr(c.ref.bT, c.ref.bColor);
-                if (c.ref.bL.on()) def += "\\clbrdrl" + bdr(c.ref.bL, c.ref.bColor);
-                if (c.ref.bB.on()) def += "\\clbrdrb" + bdr(c.ref.bB, c.ref.bColor);
-                if (c.ref.bR.on()) def += "\\clbrdrr" + bdr(c.ref.bR, c.ref.bColor);
+                if (c.ref.bT.on()) def += "\\clbrdrt" + bdr(c.ref.bT, c.ref.lineColor(c.ref.bT));
+                if (c.ref.bL.on()) def += "\\clbrdrl" + bdr(c.ref.bL, c.ref.lineColor(c.ref.bL));
+                if (c.ref.bB.on()) def += "\\clbrdrb" + bdr(c.ref.bB, c.ref.lineColor(c.ref.bB));
+                if (c.ref.bR.on()) def += "\\clbrdrr" + bdr(c.ref.bR, c.ref.lineColor(c.ref.bR));
                 def += "\\cellx" + std::to_string(x);
             }
             o += def + "\r\n";

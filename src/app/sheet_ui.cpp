@@ -957,6 +957,7 @@ bool App::sheetCommand(OpenDoc& d, int cmd) {
         case CmdFindDlg: case CmdReplaceDlg: case CmdPasteCleanClip: case CmdInsertTable: case CmdInsertImage: case CmdInsertFacsimile:
         case CmdInsertSeparator: case CmdInsertPageBreak: case CmdInsertHeaderFooter: case CmdFmtParagraph: case CmdFmtPageSetup:
         case CmdInsertSoftHyphen: case CmdInsertNbHyphen: case CmdInsertNbSpace: case CmdViewThemeClassic: case CmdViewThemeCustom:
+        case CmdRuleDialog: case CmdCellsDialog:
         case CmdFmtOrientation: case CmdFmtProfiles: case CmdFmtLandscape: case CmdFmtPortrait: case CmdToolCleanText: case CmdToolCleanKeep:
         case CmdToolCleanDlg: case CmdToolListsToDash: case CmdToolProperties: case CmdSaveTemplateDlg: case CmdViewInvisibles:
         case CmdViewFitWidth: case CmdPdfToDoc:

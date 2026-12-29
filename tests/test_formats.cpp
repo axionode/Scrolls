@@ -1208,8 +1208,8 @@ TEST(borders_all_formats) {
         for (int c = 0; c < 2; ++c) {
             Block b = d.makeParagraph(textOf("r" + std::to_string(r) + "c" + std::to_string(c)));
             b.cell = {3, (uint16_t)r, (uint16_t)c, 1, 0, 3000, -1, false};
-            if (r == 0) { b.cell.bT = b.cell.bL = b.cell.bR = {}; b.cell.bB = {18, 0}; b.cell.bColor = 0xC00000; }
-            else if (c == 1) b.cell.bR = {8, 2};
+            if (r == 0) { b.cell.bT = b.cell.bL = b.cell.bR = {}; b.cell.bB = {18, 0, 0xC00000}; }
+            else if (c == 1) b.cell.bR = {8, 2, 0x0F6FC6};   // every side has its own colour
             d.blocks.push_back(b);
         }
     d.blocks.push_back(d.makeParagraph(u"после"));
@@ -1231,12 +1231,12 @@ TEST(borders_all_formats) {
         if (!head || !total || !c00 || !c11 || !c10) { printf("  missing blocks in %s\n", what); CHECK(false); return; }
         bool ok = head->pf.ruleBottom == BorderLine{18, 0} && !head->pf.ruleTop.on() && head->pf.ruleColor == 0x1F4E79 &&
                   total->pf.ruleTop == BorderLine{4, 1} && !total->pf.ruleBottom.on() && c00->cell.in() && !c00->cell.bT.on() &&
-                  !c00->cell.bL.on() && !c00->cell.bR.on() && c00->cell.bB == BorderLine{18, 0} && c00->cell.bColor == 0xC00000 &&
-                  c11->cell.bR == BorderLine{8, 2} && c11->cell.bT == kThinLine && c11->cell.bL == kThinLine && c10->cell.plainBorders();
+                  !c00->cell.bL.on() && !c00->cell.bR.on() && c00->cell.bB == BorderLine{18, 0, 0xC00000} && c00->cell.bColor < 0 &&
+                  c11->cell.bR == BorderLine{8, 2, 0x0F6FC6} && c11->cell.bT == kThinLine && c11->cell.bL == kThinLine && c10->cell.plainBorders();
         if (!ok)
             printf("  borders differ in %s: head %d/%d c%llx total %d/%d c00 %d %d %d %d c%llx c11 r%d/%d t%d\n", what, head->pf.ruleBottom.w,
                    head->pf.ruleBottom.kind, (long long)head->pf.ruleColor, total->pf.ruleTop.w, total->pf.ruleTop.kind, c00->cell.bT.w, c00->cell.bL.w,
-                   c00->cell.bB.w, c00->cell.bR.w, (long long)c00->cell.bColor, c11->cell.bR.w, c11->cell.bR.kind, c11->cell.bT.w);
+                   c00->cell.bB.w, c00->cell.bR.w, (long long)c00->cell.bB.color, c11->cell.bR.w, c11->cell.bR.kind, c11->cell.bT.w);
         CHECK(ok);
     };
     Bytes docx = exportDocx(d, ExportStyle{});
@@ -1288,7 +1288,7 @@ TEST(docx_table_borders_from_style) {
                              "<w:tcBorders><w:bottom w:val=\"double\" w:sz=\"6\" w:color=\"FF0000\"/></w:tcBorders>");
     const CellRef& a = own.doc.blocks[0].cell;    // top left
     const CellRef& b2 = own.doc.blocks[3].cell;   // bottom right
-    CHECK(a.bT == BorderLine{12, 0} && a.bL == BorderLine{12, 0} && !a.bR.on() && a.bB == BorderLine{6, 1} && a.bColor == 0xFF0000);
+    CHECK(a.bT == BorderLine{12, 0} && a.bL == BorderLine{12, 0} && !a.bR.on() && a.bB == BorderLine{6, 1, 0xFF0000} && a.bColor < 0);
     CHECK(b2.bB == BorderLine{12, 0} && b2.bR == BorderLine{12, 0} && !b2.bT.on() && !b2.bL.on());
     // an empty paragraph with a bottom border is still a separator, one with text keeps its line
     {
@@ -1317,7 +1317,7 @@ TEST(html_cell_borders) {
     CHECK(r.ok && b.size() >= 6 && b[0].cell.in());
     CHECK(b[0].cell.plainBorders() && b[0].cell.shade == 0xD9E2F3);                                   // .5pt solid on every side
     CHECK(!b[1].cell.bT.on() && !b[1].cell.bL.on() && !b[1].cell.bB.on() && !b[1].cell.bR.on());      // td {border:none}
-    CHECK(b[2].cell.bT == BorderLine{12, 0} && b[2].cell.bB == BorderLine{6, 1} && !b[2].cell.bL.on() && b[2].cell.bColor == 0xC00000);
+    CHECK(b[2].cell.bT == BorderLine{12, 0, 0xC00000} && b[2].cell.bB == BorderLine{6, 1} && !b[2].cell.bL.on());
     CHECK(b[3].cell.bT == BorderLine{8, 0} && !b[3].cell.bL.on() && b[3].cell.bR == BorderLine{8, 0});
     CHECK(b[4].text == u"Заголовок" && b[4].pf.ruleBottom == BorderLine{18, 0});
     CHECK(b[5].text == u"Word" && b[5].pf.ruleBottom == BorderLine{12, 0} && !b[5].pf.ruleTop.on());

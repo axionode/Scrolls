@@ -82,6 +82,45 @@ BordersOuterThick|Bold frame outside|Жирная рамка снаружи
 BordersBelowThick|Bold line below|Жирная линия снизу
 BordersBelowDouble|Double line below|Двойная линия снизу
 TipSheetBorders|Borders of the selected cells|Границы выделенных ячеек
+CmdRuleDlg|Thickness and colour…|Толщина и цвет…
+CmdRuleCtx|Line by the paragraph…|Черта у абзаца…
+RuleTitle|Line by the paragraph|Черта у абзаца
+RuleIntro|A line across the page above or below the text: under a heading, above a total. A double click on the line opens this window again.|Линия во всю ширину текста над ним или под ним: под заголовком, над итогом. Двойной щелчок по самой черте снова открывает это окно.
+RuleWhere|Where|Где
+RuleWhereBelow|Below|Снизу
+RuleWhereAbove|Above|Сверху
+RuleWhereBoth|Above and below|Сверху и снизу
+RuleWhereNone|None|Нет
+LineWeight|Thickness, pt|Толщина, пт
+LineKind|Kind|Вид
+LineSolid|Solid|Сплошная
+LineDouble|Double|Двойная
+LineDashed|Dashed|Штрих
+LineDotted|Dotted|Точки
+LineColor|Line colour|Цвет линии
+LinePreview|How it will look|Как будет выглядеть
+CmdCellsDlg|Cells: background and lines…|Ячейки: фон и линии…
+CellsTitle|Cells: background and lines|Ячейки: фон и линии
+CellsScope|Apply to|Применить к
+CellsScopeSel|Selected|Выделенным
+CellsScopeCell|This cell|Ячейке
+CellsScopeRow|Row|Строке
+CellsScopeRows|Rows|Строкам
+CellsScopeCol|Column|Столбцу
+CellsScopeCols|Columns|Столбцам
+CellsScopeTable|Whole table|Всей таблице
+CellsLinesKeep|As is|Как есть
+CellsFill|Background|Фон
+CellsKeep|Keep|Не менять
+CellsNoFill|No background|Без фона
+CellsLines|Lines|Линии
+CellsLinesAll|All|Все
+CellsLinesOuter|Outside|Снаружи
+CellsLinesInner|Inside|Внутри
+CellsLinesBottom|Bottom|Снизу
+CellsLinesTop|Top|Сверху
+CellsLinesNone|None|Нет
+CellsHint|To select several cells, drag the mouse from one cell to another: whole cells are highlighted.|Чтобы выделить несколько ячеек, протяните мышью от одной ячейки до другой: подсветятся ячейки целиком.
 CmdLanguage|Interface language|Язык интерфейса
 LangEnglish|English|English
 LangRussian|Русский|Русский

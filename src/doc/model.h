@@ -51,6 +51,7 @@ struct TabStop {
 struct BorderLine {
     uint8_t w = 0;        // eighths of a point (4 = 0.5 pt, 12 = 1.5 pt, 18 = 2.25 pt); 0 = no line
     uint8_t kind = 0;     // 0 single, 1 double, 2 dashed, 3 dotted
+    int32_t color = -1;         // a table cell's side: its own colour 0xRRGGBB, -1 = the cell's colour (bColor)
     bool on() const { return w > 0; }
     bool operator==(const BorderLine&) const = default;
 };
@@ -108,7 +109,8 @@ struct CellRef {
     int64_t shade = -1;         // background 0xRRGGBB, -1 none
     bool header = false;        // repeat as header row (row flag, the same in every cell of the row)
     BorderLine bT = kThinLine, bL = kThinLine, bB = kThinLine, bR = kThinLine;   // the cell's own lines: top, left, bottom, right
-    int64_t bColor = -1;        // their colour 0xRRGGBB, -1 = black
+    int64_t bColor = -1;        // their colour 0xRRGGBB when a side names none, -1 = black
+    int64_t lineColor(const BorderLine& l) const { return l.color >= 0 ? l.color : bColor; }
     bool plainBorders() const { return bT == kThinLine && bL == kThinLine && bB == kThinLine && bR == kThinLine && bColor < 0; }
     bool in() const { return table != 0; }
     bool sameCell(const CellRef& o) const { return table == o.table && row == o.row && col == o.col; }

@@ -1057,6 +1057,199 @@ std::wstring lineSpacingLabel(int percent) {
 
 std::unique_ptr<Dialog> makeTableDialog(App&, OpenDoc& d) { return std::make_unique<TableDialog>(d); }
 std::unique_ptr<Dialog> makeParagraphDialog(App&, OpenDoc& d) { return std::make_unique<ParagraphDialog>(d); }
+
+// ---------------------------------------------------------------- lines and cell backgrounds (ADR-0028)
+
+namespace {
+
+const uint8_t kLineWeights[] = {4, 6, 8, 12, 18, 24, 36};   // eighths of a point: 0.5 … 4.5 pt
+const uint32_t kLineColors[] = {0x000000, 0x404040, 0x7F7F7F, 0xBFBFBF, 0xC00000, 0xE36C09, 0x9C6500, 0x00703C, 0x0F6FC6, 0x1F3864, 0x7030A0};
+const uint32_t kCellFills[] = {0xF2F2F2, 0xD9D9D9, 0xBFBFBF, 0xDDEBF7, 0xBDD7EE, 0xE2EFDA, 0xC6E0B4, 0xFFF2CC, 0xFFE699, 0xFCE4D6, 0xF8CBAD, 0xE4DFEC};
+
+// Thickness, kind and colour of a line: the three rows both windows share. Returns the height it took.
+struct LinePick {
+    int weight = 0;        // index in kLineWeights
+    int kind = 0;
+    int64_t color = -1;
+    void from(doc::BorderLine l, int64_t col) {
+        int best = 0;
+        for (int i = 0; i < (int)std::size(kLineWeights); ++i)
+            if (std::abs((int)kLineWeights[i] - (int)l.w) < std::abs((int)kLineWeights[best] - (int)l.w)) best = i;
+        weight = l.on() ? best : 0;
+        kind = l.on() ? std::clamp((int)l.kind, 0, 3) : 0;
+        color = col;
+    }
+    doc::BorderLine line() const { return {kLineWeights[std::clamp(weight, 0, (int)std::size(kLineWeights) - 1)], (uint8_t)kind}; }
+    static float height() { return (24 + 32 + 16) * 2 + 24 + 30 + 16; }
+    void draw(Ctx& c, Gfx& g, const char* key, float L, float W, float& y) {
+        g.text(tr(S::LineWeight), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        std::vector<std::wstring> ws;
+        for (uint8_t w8 : kLineWeights) ws.push_back(numText(w8 / 8.0));
+        weight = segmented(c, makeId(key, 1), {L, y, W, 32}, ws, weight);
+        y += 32 + 16;
+        g.text(tr(S::LineKind), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        kind = segmented(c, makeId(key, 2), {L, y, W, 32}, {tr(S::LineSolid), tr(S::LineDouble), tr(S::LineDashed), tr(S::LineDotted)}, kind);
+        y += 32 + 16;
+        g.text(tr(S::LineColor), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        float aw = buttonWidth(c, tr(S::ColorAuto));
+        if (button(c, makeId(key, 3), {L, y, aw, 30}, tr(S::ColorAuto), color < 0 ? Btn::Primary : Btn::Ghost)) color = -1;
+        float x = L + aw + 12;
+        for (int k = 0; k < (int)std::size(kLineColors); ++k) {
+            if (swatch(c, makeId(key, (Id)(10 + k)), {x, y + 2, 26, 26}, rgb(kLineColors[k]), color == (int64_t)kLineColors[k])) color = kLineColors[k];
+            x += 32;
+        }
+        y += 30 + 16;
+    }
+};
+
+// a white sheet of paper with the line on it, as it will be drawn in the document
+void linePreview(Gfx& g, const Rect& box, doc::BorderLine top, doc::BorderLine bottom, int64_t color) {
+    g.fillRound(box, radiusS, rgb(0xFFFFFF));
+    Color col = color < 0 ? rgb(0x000000) : rgb((uint32_t)color);
+    Color txt = rgb(0x9AA3B2);
+    float x0 = box.x + 18, x1 = box.r() - 18, my = box.y + box.h / 2;
+    g.fillRound({x0, my - 3, (x1 - x0) * 0.45f, 6}, 3, txt);
+    auto thick = [](doc::BorderLine l) { return l.w / 6.0f * (l.kind == 1 ? 3 : 1); };
+    if (top.on()) g.rule(x0, my - 9 - thick(top) / 2, x1, my - 9 - thick(top) / 2, col, top.w / 6.0f, top.kind);
+    if (bottom.on()) g.rule(x0, my + 9 + thick(bottom) / 2, x1, my + 9 + thick(bottom) / 2, col, bottom.w / 6.0f, bottom.kind);
+}
+
+struct RuleDialog : Dialog {
+    OpenDoc& d;
+    int where = 0;   // 0 below, 1 above, 2 both, 3 none
+    LinePick pick;
+    explicit RuleDialog(OpenDoc& doc) : d(doc) {
+        doc::BorderLine t, b;
+        int64_t col;
+        d.view.paraRules(t, b, col);
+        where = t.on() && b.on() ? 2 : t.on() ? 1 : 0;
+        if (t.on() || b.on()) pick.from(b.on() ? b : t, col);
+        else pick.from({18, 0}, -1);   // a new line starts bold: the line under a heading
+    }
+    float width() const override { return 560; }
+    float height(App& a) const override {
+        float intro = a.gfx.wrappedHeight(tr(S::RuleIntro), Font::Caption, width() - 56);
+        return 62 + intro + 18 + (24 + 32 + 16) + LinePick::height() + (24 + 56 + 18) + theme::buttonH + 24;
+    }
+    void draw(App& a, Ctx& c, const Rect& r) override {
+        Gfx& g = a.gfx;
+        float L = r.x + 28, W = r.w - 56, y = r.y + 20;
+        g.text(tr(S::RuleTitle), {L, y, W, 28}, Font::Subtitle, snow1);
+        y += 42;
+        float ih = g.wrappedHeight(tr(S::RuleIntro), Font::Caption, W);
+        g.textWrapped(tr(S::RuleIntro), {L, y, W, ih + 2}, Font::Caption, snow3);
+        y += ih + 18;
+        g.text(tr(S::RuleWhere), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        where = segmented(c, makeId("rule-where"), {L, y, W, 32}, {tr(S::RuleWhereBelow), tr(S::RuleWhereAbove), tr(S::RuleWhereBoth), tr(S::RuleWhereNone)}, where);
+        y += 32 + 16;
+        pick.draw(c, g, "rule-pick", L, W, y);
+        doc::BorderLine line = pick.line();
+        doc::BorderLine top = where == 1 || where == 2 ? line : doc::BorderLine{}, bottom = where == 0 || where == 2 ? line : doc::BorderLine{};
+        g.text(tr(S::LinePreview), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        linePreview(g, {L, y, W, 56}, top, bottom, pick.color);
+        float by = r.b() - 24 - theme::buttonH;
+        float aw = buttonWidth(c, tr(S::HfApply)), cw = buttonWidth(c, tr(S::Cancel));
+        if (button(c, makeId("rule-cancel"), {r.r() - 28 - aw - 10 - cw, by, cw, theme::buttonH}, tr(S::Cancel), Btn::Secondary)) done = true;
+        if (button(c, makeId("rule-apply"), {r.r() - 28 - aw, by, aw, theme::buttonH}, tr(S::HfApply), Btn::Primary) || c.consumeKey(VK_RETURN)) {
+            OpenDoc* od = &d;
+            int64_t col = pick.color;
+            done = true;
+            a.later([od, top, bottom, col] { od->view.setParaRules(top, bottom, col); });
+        }
+    }
+};
+
+struct CellsDialog : Dialog {
+    OpenDoc& d;
+    bool multi = false, manyRows = false, manyCols = false;
+    int scope = 0;
+    int64_t fill = -2;   // -2 keep, -1 none
+    int lines = 0;       // 0 keep, then all, outside, inside, bottom, top, none
+    LinePick pick;
+    explicit CellsDialog(OpenDoc& doc) : d(doc) {
+        uint32_t t;
+        int r0 = 0, r1 = 0, c0 = 0, c1 = 0;
+        d.view.cellRange(t, r0, r1, c0, c1, multi);
+        manyRows = r1 > r0;
+        manyCols = c1 > c0;
+        const doc::CellRef* cell = d.view.caretCell();
+        doc::BorderLine l = cell ? (cell->bB.on() ? cell->bB : cell->bT.on() ? cell->bT : cell->bL.on() ? cell->bL : cell->bR) : doc::kThinLine;
+        pick.from(l.on() ? l : doc::kThinLine, cell ? cell->lineColor(l) : -1);
+    }
+    float width() const override { return 660; }
+    float height(App& a) const override {
+        float hint = a.gfx.wrappedHeight(tr(S::CellsHint), Font::Caption, width() - 56);
+        return 62 + hint + 18 + (24 + 32 + 16) + (24 + 30 + 16) + (24 + 32 + 16) + LinePick::height() + 6 + theme::buttonH + 24;
+    }
+    void draw(App& a, Ctx& c, const Rect& r) override {
+        Gfx& g = a.gfx;
+        float L = r.x + 28, W = r.w - 56, y = r.y + 20;
+        g.text(tr(S::CellsTitle), {L, y, W, 28}, Font::Subtitle, snow1);
+        y += 42;
+        float hh = g.wrappedHeight(tr(S::CellsHint), Font::Caption, W);
+        g.textWrapped(tr(S::CellsHint), {L, y, W, hh + 2}, Font::Caption, snow3);
+        y += hh + 18;
+        g.text(tr(S::CellsScope), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        scope = segmented(c, makeId("cells-scope"), {L, y, W, 32},
+                          {tr(multi ? S::CellsScopeSel : S::CellsScopeCell), tr(manyRows ? S::CellsScopeRows : S::CellsScopeRow),
+                           tr(manyCols ? S::CellsScopeCols : S::CellsScopeCol), tr(S::CellsScopeTable)}, scope);
+        y += 32 + 16;
+        g.text(tr(S::CellsFill), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        {
+            float kw = buttonWidth(c, tr(S::CellsKeep)), nw = buttonWidth(c, tr(S::CellsNoFill));
+            if (button(c, makeId("cells-keep"), {L, y, kw, 30}, tr(S::CellsKeep), fill == -2 ? Btn::Primary : Btn::Ghost)) fill = -2;
+            if (button(c, makeId("cells-nofill"), {L + kw + 8, y, nw, 30}, tr(S::CellsNoFill), fill == -1 ? Btn::Primary : Btn::Ghost)) fill = -1;
+            float x = L + kw + 8 + nw + 12;
+            // small sheets of the colour: a cell background is a pale tint, a round dot does not show it
+            for (int k = 0; k < (int)std::size(kCellFills); ++k) {
+                Rect q{x, y + 2, 26, 26};
+                Id id = makeId("cells-fill", (Id)k);
+                bool on = fill == (int64_t)kCellFills[k];
+                if (hoverArea(c, id, q, 4, night3)) fill = kCellFills[k];
+                g.fillRound({q.x + 2, q.y + 2, 22, 22}, 3, rgb(kCellFills[k]));
+                if (on) g.strokeRound({q.x - 1, q.y - 1, 28, 28}, 5, look.accent, 2.0f);
+                x += 31;
+            }
+        }
+        y += 30 + 16;
+        g.text(tr(S::CellsLines), {L, y, W, 20}, Font::BodyStrong, snow2);
+        y += 24;
+        lines = segmented(c, makeId("cells-lines"), {L, y, W, 32},
+                          {tr(S::CellsLinesKeep), tr(S::CellsLinesAll), tr(S::CellsLinesOuter), tr(S::CellsLinesInner), tr(S::CellsLinesBottom), tr(S::CellsLinesTop),
+                           tr(S::CellsLinesNone)}, lines);
+        y += 32 + 16;
+        g.pushOpacity(lines == 0 || lines == 6 ? 0.45f : 1.0f);
+        pick.draw(c, g, "cells-pick", L, W, y);
+        g.popOpacity();
+        float by = r.b() - 24 - theme::buttonH;
+        float aw = buttonWidth(c, tr(S::HfApply)), cw = buttonWidth(c, tr(S::Cancel));
+        if (button(c, makeId("cells-cancel"), {r.r() - 28 - aw - 10 - cw, by, cw, theme::buttonH}, tr(S::Cancel), Btn::Secondary)) done = true;
+        if (button(c, makeId("cells-apply"), {r.r() - 28 - aw, by, aw, theme::buttonH}, tr(S::HfApply), Btn::Primary) || c.consumeKey(VK_RETURN)) {
+            editor::DocView::CellLook op;
+            op.scope = scope;
+            op.fill = fill;
+            static const int map[] = {-1, 0, 3, 6, 4, 5, 1};
+            op.lines = map[std::clamp(lines, 0, 6)];
+            op.line = pick.line();
+            op.color = pick.color;
+            OpenDoc* od = &d;
+            done = true;
+            if (op.fill != -2 || op.lines >= 0) a.later([od, op] { od->view.tableLook(op); });
+        }
+    }
+};
+
+}  // namespace
+
+std::unique_ptr<Dialog> makeRuleDialog(App&, OpenDoc& d) { return std::make_unique<RuleDialog>(d); }
+std::unique_ptr<Dialog> makeCellsDialog(App&, OpenDoc& d) { return std::make_unique<CellsDialog>(d); }
 std::unique_ptr<Dialog> makePageSetupDialog(App&, OpenDoc& d, int sectBlock) { return std::make_unique<PageSetupDialog>(d, sectBlock); }
 std::unique_ptr<Dialog> makeHeaderFooterDialog(App&, OpenDoc& d, int sectBlock, bool focusFooter) {
     return std::make_unique<HeaderFooterDialog>(d, sectBlock, focusFooter);

@@ -241,6 +241,11 @@ Value blockToJson(const Block& b) {
             for (const BorderLine* r : {&b.cell.bT, &b.cell.bL, &b.cell.bB, &b.cell.bR}) bd.push(Value::num(r->w + 256 * r->kind));
             c.set("bd", bd);
             if (b.cell.bColor >= 0) c.set("bc", Value::num((double)b.cell.bColor));
+            if (b.cell.bT.color >= 0 || b.cell.bL.color >= 0 || b.cell.bB.color >= 0 || b.cell.bR.color >= 0) {
+                Value bs = Value::arr();
+                for (const BorderLine* r : {&b.cell.bT, &b.cell.bL, &b.cell.bB, &b.cell.bR}) bs.push(Value::num(r->color));
+                c.set("bs", bs);
+            }
         }
         o.set("cell", c);
     }
@@ -266,6 +271,8 @@ bool blockFromJson(const Value& o, Block& b) {
             BorderLine* to[4] = {&b.cell.bT, &b.cell.bL, &b.cell.bB, &b.cell.bR};
             for (int k = 0; k < 4; ++k) { int v = (int)bd->a[(size_t)k].n; *to[k] = BorderLine{(uint8_t)(v & 255), (uint8_t)((v >> 8) & 3)}; }
             b.cell.bColor = (int64_t)c->getNum("bc", -1);
+            if (const Value* bs = c->get("bs"); bs && bs->a.size() == 4)
+                for (int k = 0; k < 4; ++k) to[k]->color = (int32_t)bs->a[(size_t)k].n;
         }
     }
     if (const Value* p = o.get("props")) sectionFromJson(*p, b.sect);

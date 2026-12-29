@@ -742,7 +742,6 @@ private:
                         cr.bT = cr.bL = cr.bB = cr.bR = {};
                         if (auto cb = cellLines_.find(attr(c, "style-name")); cb != cellLines_.end()) {
                             cr.bT = cb->second.s[0]; cr.bL = cb->second.s[1]; cr.bB = cb->second.s[2]; cr.bR = cb->second.s[3];
-                            cr.bColor = cb->second.color;
                         }
                         if (rspan > 1) rowsLeft[(size_t)col] = rspan - 1;
                         size_t before = d_.blocks.size();
@@ -828,6 +827,7 @@ public:
                     if (v.empty()) v = all;
                     int64_t col = -1;
                     cl.s[k] = foLine(v, col);
+                    if (cl.s[k].on() && col > 0) cl.s[k].color = (int32_t)col;
                     if (cl.s[k].on()) { any = true; if (col > 0 && cl.color < 0) cl.color = col; }
                 }
                 if (any) cellLines_[attr(st, "name")] = cl;
@@ -1167,8 +1167,8 @@ private:
         std::string name = shade >= 0 ? "Cell" + hexColor((uint32_t)shade).substr(1) : "Cell";
         std::string borders = "fo:border=\"0.5pt solid " + hexColor(outColor(pr_.text)) + "\"";
         if (!ref.plainBorders()) {
-            borders = "fo:border-top=\"" + foBorder(ref.bT, ref.bColor) + "\" fo:border-left=\"" + foBorder(ref.bL, ref.bColor) + "\" fo:border-bottom=\"" +
-                      foBorder(ref.bB, ref.bColor) + "\" fo:border-right=\"" + foBorder(ref.bR, ref.bColor) + "\"";
+            borders = "fo:border-top=\"" + foBorder(ref.bT, ref.lineColor(ref.bT)) + "\" fo:border-left=\"" + foBorder(ref.bL, ref.lineColor(ref.bL)) + "\" fo:border-bottom=\"" +
+                      foBorder(ref.bB, ref.lineColor(ref.bB)) + "\" fo:border-right=\"" + foBorder(ref.bR, ref.lineColor(ref.bR)) + "\"";
             auto it = cellBorderNames_.find(borders);
             if (it == cellBorderNames_.end()) it = cellBorderNames_.emplace(borders, (int)cellBorderNames_.size() + 1).first;
             name += "B" + std::to_string(it->second);

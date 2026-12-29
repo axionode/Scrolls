@@ -390,6 +390,11 @@ MenuItem App::tableBordersMenu(bool enabled) {
         m.cmd = CmdTblBorderBase + i;
         tb.sub.push_back(m);
     }
+    tb.sub.push_back(MenuItem::sep());
+    MenuItem dlg;
+    dlg.text = tr(S::CmdCellsDlg);
+    dlg.cmd = CmdCellsDialog;
+    tb.sub.push_back(dlg);
     return tb;
 }
 
@@ -468,6 +473,8 @@ void App::runCommand(int cmd) {
         case CmdFmtUnderline: if (d) d->view.toggleChar(&doc::CharFmt::underline); break;
         case CmdFmtStrike: if (d) d->view.toggleChar(&doc::CharFmt::strike); break;
         case CmdFmtParagraph: if (d) showDialog(makeParagraphDialog(*this, *d)); break;
+        case CmdRuleDialog: if (d) showDialog(makeRuleDialog(*this, *d)); break;
+        case CmdCellsDialog: if (d && d->view.inTable()) showDialog(makeCellsDialog(*this, *d)); break;
         case CmdFmtPageSetup: if (d) showDialog(makePageSetupDialog(*this, *d, d->view.sectionAtCaret())); break;
         case CmdFmtLandscape:
         case CmdFmtPortrait:
@@ -613,6 +620,15 @@ std::vector<MenuItem> App::menuItems(int menu) {
             break;
         case 2:
             v.push_back(item(S::CmdSeparator, CmdInsertSeparator, Icon::Minus, nullptr, canEdit));
+            {
+                // a line under a heading or above a total (ADR-0028): ready-made ones and the window
+                MenuItem rule = item(S::CmdRule, CmdNone, Icon::Minus, nullptr, canEdit);
+                static const S rules[] = {S::RuleBelowThin, S::RuleBelowThick, S::RuleBelowDouble, S::RuleAboveThin, S::RuleAboveThick, S::RuleNone};
+                for (int i = 0; i < 6; ++i) rule.sub.push_back(item(rules[i], CmdRuleBase + i, Icon::None, nullptr));
+                rule.sub.push_back(MenuItem::sep());
+                rule.sub.push_back(item(S::CmdRuleDlg, CmdRuleDialog, Icon::None, nullptr));
+                v.push_back(rule);
+            }
             v.push_back(item(S::CmdPageBreak, CmdInsertPageBreak, Icon::None, L"Ctrl+Enter", canEdit));
             {
                 // what keeps words together or lets them break: there is no automatic hyphenation (ADR-0027)
@@ -653,11 +669,6 @@ std::vector<MenuItem> App::menuItems(int menu) {
                 }
                 v.push_back(ls);
                 v.push_back(item(S::CmdParagraph, CmdFmtParagraph, Icon::None, nullptr, canEdit));
-                // a line under a heading or above a total (ADR-0028)
-                MenuItem rule = item(S::CmdRule, CmdNone, Icon::Minus, nullptr, canEdit);
-                static const S rules[] = {S::RuleBelowThin, S::RuleBelowThick, S::RuleBelowDouble, S::RuleAboveThin, S::RuleAboveThick, S::RuleNone};
-                for (int i = 0; i < 6; ++i) rule.sub.push_back(item(rules[i], CmdRuleBase + i, Icon::None, nullptr));
-                v.push_back(rule);
                 OpenDoc* od = active();
                 v.push_back(tableBordersMenu(canEdit && od && od->view.inTable()));
             }

@@ -529,6 +529,7 @@ void App::drawEditor(const Rect& area) {
         int sb = -1;
         bool header = true;
         if (v.wantsHeaderFooter(sb, header) && !dialog) showDialog(makeHeaderFooterDialog(*this, d, sb, !header));
+        if (v.wantsRuleDialog() && !dialog && !v.readOnly) showDialog(makeRuleDialog(*this, d));
     }
     float mx, my;
     drawFloatBar(*this, d, content);
@@ -592,6 +593,7 @@ void App::drawEditor(const Rect& area) {
             add(S::TblDelCol, CmdTableDelCol, Icon::Minus, nullptr);
             add(S::TblDelete, CmdTableDelete, Icon::Trash, nullptr);
             items.push_back(tableBordersMenu(true));
+            add(S::CmdCellsDlg, CmdCellsDialog, Icon::None, nullptr);
             items.push_back(MenuItem::sep());
         }
         add(S::CmdCut, CmdCutSel, Icon::None, L"Ctrl+X");
@@ -601,6 +603,7 @@ void App::drawEditor(const Rect& area) {
         add(S::CmdPasteClean, CmdPasteCleanClip, Icon::Sparkle, nullptr);
         items.push_back(MenuItem::sep());
         add(S::CmdParagraph, CmdFmtParagraph, Icon::None, nullptr);
+        add(S::CmdRuleCtx, CmdRuleDialog, Icon::Minus, nullptr);
         items.push_back(MenuItem::sep());
         add(S::CmdCleanText, CmdToolCleanText, Icon::Sparkle, L"Ctrl+Alt+T");
         add(S::CmdCleanKeep, CmdToolCleanKeep, Icon::Sparkle, L"Ctrl+Alt+K");

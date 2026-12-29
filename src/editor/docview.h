@@ -53,6 +53,8 @@ struct CellBox {
     bool continued = false;              // vertical merge: no line between this cell and the one above
     doc::BorderLine b[4];                      // the cell's lines: top, left, bottom, right
     int64_t color = -1;
+    uint32_t table = 0;                  // which cell this is: for the selection of cells
+    uint16_t row = 0, col = 0, span = 1;
 };
 
 struct FloatPlace {
@@ -112,6 +114,20 @@ public:
     // selected. BelowThick is the line under the selected rows, or under the row of the caret.
     enum BorderSet { BordersAll, BordersNone, BordersOuter, BordersOuterThick, BordersBelowThick };
     void tableBorders(BorderSet set);
+    // The look of table cells in one step (ADR-0028). scope: 0 the selected cells (or the cell of the caret),
+    // 1 their rows, 2 their columns, 3 the whole table. lines: -1 keep, 0 all sides, 1 none, 2 outside only
+    // (inner lines go), 3 outside (inner lines stay), 4 bottom, 5 top, 6 inside only. fill: -2 keep, -1 none.
+    struct CellLook { int scope = 0; int lines = -1; doc::BorderLine line = doc::kThinLine; int64_t color = -1; int64_t fill = -2; };
+    void tableLook(const CellLook& op);
+    // The cells the selection covers: a rectangle between the cell where it starts and the cell where it ends.
+    // multi is false while the selection stays inside one cell.
+    bool cellRange(uint32_t& table, int& r0, int& r1, int& c0, int& c1, bool& multi) const;
+    const doc::CellRef* caretCell() const;
+    // The lines above and below the paragraphs of the selection, with their colour: above the first one, below
+    // the last one.
+    void setParaRules(doc::BorderLine top, doc::BorderLine bottom, int64_t color);
+    void paraRules(doc::BorderLine& top, doc::BorderLine& bottom, int64_t& color) const;
+    bool wantsRuleDialog();   // a double click on a paragraph's line asks for its window
     // a line under or above the paragraphs of the selection: 0 below thin, 1 below bold, 2 below double,
     // 3 above thin, 4 above bold, 5 none
     void setParaRule(int kind);
@@ -259,6 +275,7 @@ private:
     bool focused_ = false;
     bool exporting_ = false;
     bool hfReq_ = false, hfHeader_ = true;
+    bool ruleReq_ = false;
     int hfSect_ = -1;
     double lastMarginClick_ = 0;
     float lastMarginX_ = 0, lastMarginY_ = 0;

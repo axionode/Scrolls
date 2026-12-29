@@ -560,7 +560,7 @@ struct HtmlBuilder {
                                 BorderLine* to[4] = {&cr.bT, &cr.bL, &cr.bB, &cr.bR};
                                 for (int q = 0; q < 4; ++q) {
                                     *to[q] = ts.cb[q].line;
-                                    if (ts.cb[q].line.on() && ts.cb[q].color >= 0 && cr.bColor < 0) cr.bColor = ts.cb[q].color;
+                                    if (ts.cb[q].line.on() && ts.cb[q].color > 0) to[q]->color = (int32_t)ts.cb[q].color;
                                 }
                             }
                             d.blocks[k].list = ListRef{};
@@ -770,9 +770,9 @@ std::string exportHtml(const Document& d, const ExportStyle& es) {
         return std::string(w) + "pt " + kinds[l.kind & 3] + " " + col(color >= 0 ? (uint32_t)color : pr.text);
     };
     auto cellBorders = [&](const CellRef& c) {
-        if (c.bT == c.bL && c.bT == c.bB && c.bT == c.bR) return "border:" + cssLine(c.bT, c.bColor) + ";";
-        return "border-top:" + cssLine(c.bT, c.bColor) + ";border-left:" + cssLine(c.bL, c.bColor) + ";border-bottom:" + cssLine(c.bB, c.bColor) +
-               ";border-right:" + cssLine(c.bR, c.bColor) + ";";
+        if (c.bT == c.bL && c.bT == c.bB && c.bT == c.bR) return "border:" + cssLine(c.bT, c.lineColor(c.bT)) + ";";
+        return "border-top:" + cssLine(c.bT, c.lineColor(c.bT)) + ";border-left:" + cssLine(c.bL, c.lineColor(c.bL)) + ";border-bottom:" +
+               cssLine(c.bB, c.lineColor(c.bB)) + ";border-right:" + cssLine(c.bR, c.lineColor(c.bR)) + ";";
     };
     for (size_t i = 0; i < d.blocks.size(); ++i) {
         const Block& b = d.blocks[i];

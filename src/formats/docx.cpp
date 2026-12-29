@@ -1223,7 +1223,7 @@ struct Reader {
                     for (int k = 0; k < 4; ++k) {
                         const Bdr& b = own.s[k].set ? own.s[k] : tb.s[from[k]];
                         *to[k] = b.line;
-                        if (b.line.on() && b.color >= 0 && b.color != 0 && ref.bColor < 0) ref.bColor = b.color;
+                        if (b.line.on() && b.color > 0) to[k]->color = (int32_t)b.color;   // every side has its own colour
                     }
                 }
                 std::vector<Block>* keep = out;
@@ -2005,8 +2005,8 @@ struct Writer {
                 if (c.vmerge == 1) body += "<w:vMerge w:val=\"restart\"/>";
                 else if (c.vmerge == 2) body += "<w:vMerge/>";
                 if (!c.ref.plainBorders())
-                    body += "<w:tcBorders><w:top " + bdrAttrs(c.ref.bT, c.ref.bColor, 0) + "/><w:left " + bdrAttrs(c.ref.bL, c.ref.bColor, 0) + "/><w:bottom " +
-                            bdrAttrs(c.ref.bB, c.ref.bColor, 0) + "/><w:right " + bdrAttrs(c.ref.bR, c.ref.bColor, 0) + "/></w:tcBorders>";
+                    body += "<w:tcBorders><w:top " + bdrAttrs(c.ref.bT, c.ref.lineColor(c.ref.bT), 0) + "/><w:left " + bdrAttrs(c.ref.bL, c.ref.lineColor(c.ref.bL), 0) + "/><w:bottom " +
+                            bdrAttrs(c.ref.bB, c.ref.lineColor(c.ref.bB), 0) + "/><w:right " + bdrAttrs(c.ref.bR, c.ref.lineColor(c.ref.bR), 0) + "/></w:tcBorders>";
                 if (c.shade >= 0) body += "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"" + hex6((uint32_t)c.shade) + "\"/>";
                 body += "</w:tcPr>";
                 for (size_t k : c.blocks) paragraph(d.blocks[k]);

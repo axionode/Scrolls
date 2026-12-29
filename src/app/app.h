@@ -101,7 +101,9 @@ enum Cmd : int {
     CmdInsertSoftHyphen = 250, CmdInsertNbHyphen, CmdInsertNbSpace,
     CmdViewThemeClassic = 256, CmdViewThemeCustom,
     CmdRuleBase = 260,         // + 0 below thin, 1 below bold, 2 below double, 3 above thin, 4 above bold, 5 none
+    CmdRuleDialog = 267,       // the window: where, thickness, kind, colour
     CmdTblBorderBase = 270,    // + DocView::BorderSet
+    CmdCellsDialog = 276,      // the window: background and lines of table cells
     CmdRecentBase = 1000,      // + index in the recent list
 };
 
@@ -237,6 +239,8 @@ std::unique_ptr<Dialog> makeTemplatesDialog(App& a);
 std::unique_ptr<Dialog> makeSettingsDialog(App& a);
 std::unique_ptr<Dialog> makeTableDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makeParagraphDialog(App& a, OpenDoc& d);
+std::unique_ptr<Dialog> makeRuleDialog(App& a, OpenDoc& d);
+std::unique_ptr<Dialog> makeCellsDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makePageSetupDialog(App& a, OpenDoc& d, int sectBlock);
 // Line spacings offered in the toolbar and the Format menu, in percent of a single line.
 inline constexpr int kLineSpacings[] = {100, 115, 150, 200, 250, 300};

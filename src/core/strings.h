@@ -84,6 +84,45 @@
     X(BordersBelowThick, L"Bold line below", L"Жирная линия снизу") \
     X(BordersBelowDouble, L"Double line below", L"Двойная линия снизу") \
     X(TipSheetBorders, L"Borders of the selected cells", L"Границы выделенных ячеек") \
+    X(CmdRuleDlg, L"Thickness and colour…", L"Толщина и цвет…") \
+    X(CmdRuleCtx, L"Line by the paragraph…", L"Черта у абзаца…") \
+    X(RuleTitle, L"Line by the paragraph", L"Черта у абзаца") \
+    X(RuleIntro, L"A line across the page above or below the text: under a heading, above a total. A double click on the line opens this window again.", L"Линия во всю ширину текста над ним или под ним: под заголовком, над итогом. Двойной щелчок по самой черте снова открывает это окно.") \
+    X(RuleWhere, L"Where", L"Где") \
+    X(RuleWhereBelow, L"Below", L"Снизу") \
+    X(RuleWhereAbove, L"Above", L"Сверху") \
+    X(RuleWhereBoth, L"Above and below", L"Сверху и снизу") \
+    X(RuleWhereNone, L"None", L"Нет") \
+    X(LineWeight, L"Thickness, pt", L"Толщина, пт") \
+    X(LineKind, L"Kind", L"Вид") \
+    X(LineSolid, L"Solid", L"Сплошная") \
+    X(LineDouble, L"Double", L"Двойная") \
+    X(LineDashed, L"Dashed", L"Штрих") \
+    X(LineDotted, L"Dotted", L"Точки") \
+    X(LineColor, L"Line colour", L"Цвет линии") \
+    X(LinePreview, L"How it will look", L"Как будет выглядеть") \
+    X(CmdCellsDlg, L"Cells: background and lines…", L"Ячейки: фон и линии…") \
+    X(CellsTitle, L"Cells: background and lines", L"Ячейки: фон и линии") \
+    X(CellsScope, L"Apply to", L"Применить к") \
+    X(CellsScopeSel, L"Selected", L"Выделенным") \
+    X(CellsScopeCell, L"This cell", L"Ячейке") \
+    X(CellsScopeRow, L"Row", L"Строке") \
+    X(CellsScopeRows, L"Rows", L"Строкам") \
+    X(CellsScopeCol, L"Column", L"Столбцу") \
+    X(CellsScopeCols, L"Columns", L"Столбцам") \
+    X(CellsScopeTable, L"Whole table", L"Всей таблице") \
+    X(CellsLinesKeep, L"As is", L"Как есть") \
+    X(CellsFill, L"Background", L"Фон") \
+    X(CellsKeep, L"Keep", L"Не менять") \
+    X(CellsNoFill, L"No background", L"Без фона") \
+    X(CellsLines, L"Lines", L"Линии") \
+    X(CellsLinesAll, L"All", L"Все") \
+    X(CellsLinesOuter, L"Outside", L"Снаружи") \
+    X(CellsLinesInner, L"Inside", L"Внутри") \
+    X(CellsLinesBottom, L"Bottom", L"Снизу") \
+    X(CellsLinesTop, L"Top", L"Сверху") \
+    X(CellsLinesNone, L"None", L"Нет") \
+    X(CellsHint, L"To select several cells, drag the mouse from one cell to another: whole cells are highlighted.", L"Чтобы выделить несколько ячеек, протяните мышью от одной ячейки до другой: подсветятся ячейки целиком.") \
     X(CmdLanguage, L"Interface language", L"Язык интерфейса") \
     X(LangEnglish, L"English", L"English") \
     X(LangRussian, L"Русский", L"Русский") \
