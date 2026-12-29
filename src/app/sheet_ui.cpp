@@ -144,7 +144,9 @@ sheet::Range selRange(const SheetState& s) {
 
 std::wstring w(const std::string& s) { return fromUtf8(s); }
 
-void clipboardSetText(HWND hwnd, const std::wstring& s) {
+// Text for every program and, when given, the same cells as an HTML table: borders, fills and type go with them
+// into a document or another spreadsheet (ADR-0028).
+void clipboardSetText(HWND hwnd, const std::wstring& s, const std::string& html = std::string()) {
     if (!OpenClipboard(hwnd)) return;
     EmptyClipboard();
     HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, (s.size() + 1) * sizeof(wchar_t));
@@ -154,7 +156,79 @@ void clipboardSetText(HWND hwnd, const std::wstring& s) {
         GlobalUnlock(h);
         SetClipboardData(CF_UNICODETEXT, h);
     }
+    if (!html.empty()) {
+        // CF_HTML: a header with byte offsets of the whole HTML and of the fragment
+        std::string pre = "<html><body>\r\n<!--StartFragment-->", post = "<!--EndFragment-->\r\n</body></html>";
+        char head[200];
+        const char* f = "Version:0.9\r\nStartHTML:%010zu\r\nEndHTML:%010zu\r\nStartFragment:%010zu\r\nEndFragment:%010zu\r\n";
+        size_t hl = (size_t)snprintf(head, sizeof(head), f, (size_t)0, (size_t)0, (size_t)0, (size_t)0);
+        size_t sf = hl + pre.size(), ef = sf + html.size(), eh = ef + post.size();
+        snprintf(head, sizeof(head), f, hl, eh, sf, ef);
+        std::string all = std::string(head) + pre + html + post;
+        UINT cf = RegisterClipboardFormatW(L"HTML Format");
+        HGLOBAL hh = cf ? GlobalAlloc(GMEM_MOVEABLE, all.size() + 1) : nullptr;
+        if (hh) {
+            memcpy(GlobalLock(hh), all.c_str(), all.size() + 1);
+            GlobalUnlock(hh);
+            SetClipboardData(cf, hh);
+        }
+    }
     CloseClipboard();
+}
+
+// The cells of a range as an HTML table with their look: borders, fills, type, alignment, merged cells.
+std::string rangeHtml(const Workbook& wb, const Sheet& sh, const sheet::Range& rg, char dec) {
+    if ((long long)(rg.r1 - rg.r0 + 1) * (rg.c1 - rg.c0 + 1) > 20000) return {};
+    auto hex = [](int64_t c) { char b[10]; snprintf(b, sizeof(b), "#%06X", (unsigned)(c & 0xFFFFFF)); return std::string(b); };
+    auto side = [&](const sheet::Side& s) {
+        if (!s.on()) return std::string("none");
+        int pat = sheet::borderPattern(s.kind), px = sheet::borderPx(s.kind);
+        const char* wd = pat == 1 ? "2.25pt" : px == 3 ? "2.25pt" : px == 2 ? "1.5pt" : ".75pt";
+        static const char* kinds[] = {"solid", "double", "dashed", "dotted"};
+        return std::string(wd) + " " + kinds[pat] + " " + hex(s.color >= 0 ? s.color : 0);
+    };
+    auto esc = [](const std::string& t) {
+        std::string o;
+        for (char ch : t) {
+            if (ch == '&') o += "&amp;"; else if (ch == '<') o += "&lt;"; else if (ch == '>') o += "&gt;"; else if (ch == '\n') o += "<br>"; else o += ch;
+        }
+        return o;
+    };
+    std::string o = "<table style=\"border-collapse:collapse\">\n";
+    for (int r = rg.r0; r <= rg.r1; ++r) {
+        o += "<tr>";
+        for (int c = rg.c0; c <= rg.c1; ++c) {
+            const sheet::Range* m = sh.mergeAt(r, c);
+            if (m && (m->r0 != r || m->c0 != c) && m->r0 >= rg.r0 && m->c0 >= rg.c0) continue;   // covered by its first cell
+            const Cell* cell = sh.at(r, c);
+            const Style& st = wb.styles[cell ? cell->style : 0];
+            // of a merged block the right and bottom lines come from its last cells
+            sheet::Side bR = st.bR, bB = st.bB;
+            int cs = 1, rs = 1;
+            if (m && m->r0 == r && m->c0 == c) {
+                cs = std::min(m->c1, rg.c1) - c + 1;
+                rs = std::min(m->r1, rg.r1) - r + 1;
+                if (const Cell* q = sh.at(m->r0, m->c1)) bR = wb.styles[q->style].bR;
+                if (const Cell* q = sh.at(m->r1, m->c0)) bB = wb.styles[q->style].bB;
+            }
+            o += "<td style=\"border-top:" + side(st.bT) + ";border-left:" + side(st.bL) + ";border-bottom:" + side(bB) + ";border-right:" + side(bR) + ";padding:1pt 3pt";
+            if (st.fill >= 0) o += ";background:" + hex(st.fill);
+            int align = st.align;
+            if (align == 0 && cell) align = cell->type == VType::Num ? 3 : cell->type == VType::Bool || cell->type == VType::Err ? 2 : 1;
+            if (align == 2) o += ";text-align:center"; else if (align == 3) o += ";text-align:right";
+            if (st.bold) o += ";font-weight:bold";
+            if (st.italic) o += ";font-style:italic";
+            if (st.underline) o += ";text-decoration:underline";
+            if (st.color >= 0) o += ";color:" + hex(st.color);
+            if (st.size > 0) { char b[24]; snprintf(b, sizeof(b), ";font-size:%.4gpt", st.size); o += b; }
+            o += "\"";
+            if (cs > 1) o += " colspan=\"" + std::to_string(cs) + "\"";
+            if (rs > 1) o += " rowspan=\"" + std::to_string(rs) + "\"";
+            o += ">" + (cell ? esc(sheet::display(wb, *cell, dec)) : std::string()) + "</td>";
+        }
+        o += "</tr>\n";
+    }
+    return o + "</table>";
 }
 std::wstring clipboardText(HWND hwnd) {
     std::wstring out;
@@ -495,6 +569,69 @@ void setStyle(App& a, OpenDoc& d, const std::function<void(Style&)>& fn) {
     });
 }
 
+// Borders of the selected cells (ADR-0028): 0 all thin, 1 outside thin, 2 a bold frame outside, 3 a bold line
+// below, 4 a double line below, 5 none (the neighbours give up the sides they share with the selection).
+void setBorders(App& a, OpenDoc& d, int mode) {
+    SheetState& s = *d.sheetUi;
+    sheet::Range rg = selRange(s);
+    {
+        // a whole row or column: as far as the sheet is used, and a little more
+        const Sheet& sh0 = cur(d);
+        rg.r1 = std::min(rg.r1, std::max(rg.r0, std::max(sh0.usedRows(), 200) - 1));
+        rg.c1 = std::min(rg.c1, std::max(rg.c0, std::max(sh0.usedCols(), 26) - 1));
+    }
+    if ((long long)(rg.r1 - rg.r0 + 1) * (rg.c1 - rg.c0 + 1) > 500000) return;
+    const sheet::Side thin{1, -1}, medium{2, -1}, dbl{4, -1}, none{};
+    mutate(a, d, [&](Workbook& wb) {
+        Sheet& sh = wb.sheets[(size_t)wb.active];
+        std::map<std::pair<uint16_t, int>, uint16_t> mapped;   // (style, position in the range) -> new style
+        auto restyle = [&](Cell& cell, int pos, const std::function<void(Style&)>& fn) {
+            auto key = std::make_pair(cell.style, pos);
+            auto it = mapped.find(key);
+            if (it == mapped.end()) {
+                Style st = wb.styles[cell.style];
+                fn(st);
+                it = mapped.emplace(key, wb.styleId(st)).first;
+            }
+            cell.style = it->second;
+        };
+        for (int r = rg.r0; r <= rg.r1; ++r)
+            for (int c = rg.c0; c <= rg.c1; ++c) {
+                bool top = r == rg.r0, bottom = r == rg.r1, left = c == rg.c0, right = c == rg.c1;
+                if (mode >= 1 && mode <= 4 && !top && !bottom && !left && !right) continue;
+                if ((mode == 3 || mode == 4) && !bottom) continue;
+                if (mode == 5 && !sh.at(r, c)) continue;
+                int pos = (top ? 1 : 0) | (bottom ? 2 : 0) | (left ? 4 : 0) | (right ? 8 : 0);
+                restyle(sh.ref(r, c), pos, [&](Style& st) {
+                    switch (mode) {
+                        case 0: st.bL = st.bR = st.bT = st.bB = thin; break;
+                        case 1: case 2: {
+                            sheet::Side l = mode == 1 ? thin : medium;
+                            if (top) st.bT = l;
+                            if (bottom) st.bB = l;
+                            if (left) st.bL = l;
+                            if (right) st.bR = l;
+                            break;
+                        }
+                        case 3: st.bB = medium; break;
+                        case 4: st.bB = dbl; break;
+                        default: st.bL = st.bR = st.bT = st.bB = none; break;
+                    }
+                });
+            }
+        if (mode == 5) {
+            auto clear = [&](int r, int c, int which) {
+                if (r < 0 || c < 0 || r >= sheet::kMaxRows || c >= sheet::kMaxCols) return;
+                auto it = sh.cells.find(sheet::key(r, c));
+                if (it == sh.cells.end() || !wb.styles[it->second.style].anyBorder()) return;
+                restyle(it->second, 16 + which, [&](Style& st) { (which == 0 ? st.bB : which == 1 ? st.bT : which == 2 ? st.bR : st.bL) = none; });
+            };
+            for (int c = rg.c0; c <= rg.c1; ++c) { clear(rg.r0 - 1, c, 0); clear(rg.r1 + 1, c, 1); }
+            for (int r = rg.r0; r <= rg.r1; ++r) { clear(r, rg.c0 - 1, 2); clear(r, rg.c1 + 1, 3); }
+        }
+    });
+}
+
 const Style& activeStyle(OpenDoc& d) {
     const Cell* c = cur(d).at(d.sheetUi->r, d.sheetUi->c);
     return d.book->styles[c ? c->style : 0];
@@ -591,7 +728,7 @@ void copySel(App& a, OpenDoc& d, bool cut) {
     s.clipR = rg.r0;
     s.clipC = rg.c0;
     s.clipText = text;
-    clipboardSetText(a.hwnd, text);
+    clipboardSetText(a.hwnd, text, rangeHtml(*d.book, sh, rg, dec));
     if (cut) clearRange(a, d, rg);
 }
 
@@ -1035,6 +1172,25 @@ void App::drawSheet(const Rect& area, OpenDoc& d) {
         ctx.tooltip(r, tr(S::TipSheetFill));
         x += 32;
     }
+    // borders
+    {
+        Rect r{x, cy - 15, 30, 30};
+        Id id = makeId("stb-borders");
+        if (hoverArea(ctx, id, r, radiusS, night3)) {
+            std::vector<DropItem> items;
+            for (S nm : {S::BordersAll, S::BordersOuter, S::BordersOuterThick, S::BordersBelowThick, S::BordersBelowDouble, S::BordersNone}) items.push_back({tr(nm)});
+            ctx.openList(id, r, items, -1, 230);
+        }
+        int res;
+        if (ctx.takeListResult(id, res) && res >= 0 && res < 6) setBorders(*this, d, res);
+        // a small window: a frame with a cross
+        Rect q{r.x + 8, r.y + 8, 14, 14};
+        g.strokeRound(q, 0, snow2, 1.4f);
+        g.line(q.cx(), q.y + 2, q.cx(), q.b() - 2, snow3, 1.0f);
+        g.line(q.x + 2, q.cy(), q.r() - 2, q.cy(), snow3, 1.0f);
+        ctx.tooltip(r, tr(S::TipSheetBorders));
+        x += 32;
+    }
     divider();
     // number format
     {
@@ -1179,13 +1335,14 @@ void App::drawSheet(const Rect& area, OpenDoc& d) {
             }
         }
         // grid lines
+        // on whole pixels at any screen scale (ADR-0028): the same weight everywhere
         for (int r = r0; r <= r1 + 1; ++r) {
             float y = std::round(ySc(r)) + 0.5f;
-            g.line(clip.x, y, clip.r(), y, kGrid);
+            g.rule(clip.x, y, clip.r(), y, kGrid);
         }
         for (int c = c0; c <= c1 + 1; ++c) {
             float xx = std::round(xSc(c)) + 0.5f;
-            g.line(xx, clip.y, xx, clip.b(), kGrid);
+            g.rule(xx, clip.y, xx, clip.b(), kGrid);
         }
         // merged blocks cover the lines inside them
         for (auto& m : sh.merges) {
@@ -1194,6 +1351,39 @@ void App::drawSheet(const Rect& area, OpenDoc& d) {
             const Cell* mc = sh.at(m.r0, m.c0);
             const Style& st = wb.styles[mc ? mc->style : 0];
             g.fill({mr.x + 1, mr.y + 1, mr.w - 1, mr.h - 1}, st.fill >= 0 ? rgb((uint32_t)st.fill) : kPaper);
+        }
+        // Cell borders (ADR-0028): each side on the grid line it replaces, the lighter lines first so that the
+        // heavier of two neighbours wins. Inside a merged block only its outer sides count.
+        {
+            struct BL { float x0, y0, x1, y1; int kind; int64_t color; };
+            std::vector<BL> bl;
+            for (int r = std::max(0, r0 - 1); r <= r1 + 1; ++r) {
+                if (r >= sh.usedRows()) break;
+                if (rowPx(sh, r) <= 0) continue;
+                auto it = sh.cells.lower_bound(sheet::key(r, std::max(0, c0 - 1)));
+                for (; it != sh.cells.end() && it->first <= sheet::key(r, c1 + 1); ++it) {
+                    const Style& st = wb.styles[it->second.style];
+                    if (!st.anyBorder()) continue;
+                    int c = sheet::keyCol(it->first);
+                    if (colPx(sh, c) <= 0) continue;
+                    const sheet::Range* m = sh.mergeAt(r, c);
+                    float x0 = std::round(xSc(c)) + 0.5f, x1 = std::round(xSc(c) + colPx(sh, c) * z) + 0.5f;
+                    float y0 = std::round(ySc(r)) + 0.5f, y1 = std::round(ySc(r) + rowPx(sh, r) * z) + 0.5f;
+                    if (st.bT.on() && (!m || r == m->r0)) bl.push_back({x0, y0, x1, y0, st.bT.kind, st.bT.color});
+                    if (st.bB.on() && (!m || r == m->r1)) bl.push_back({x0, y1, x1, y1, st.bB.kind, st.bB.color});
+                    if (st.bL.on() && (!m || c == m->c0)) bl.push_back({x0, y0, x0, y1, st.bL.kind, st.bL.color});
+                    if (st.bR.on() && (!m || c == m->c1)) bl.push_back({x1, y0, x1, y1, st.bR.kind, st.bR.color});
+                }
+            }
+            auto weight = [](const BL& b) { return sheet::borderPx(b.kind) * 4 + (sheet::borderPattern(b.kind) == 0 ? 1 : 0); };
+            std::stable_sort(bl.begin(), bl.end(), [&](const BL& a, const BL& b) { return weight(a) < weight(b); });
+            float px = 1.0f / g.scale();   // border weights are screen pixels, whatever the zoom
+            for (auto& b : bl) {
+                int pat = sheet::borderPattern(b.kind);
+                // a double line clears its gap first: a lighter neighbour's line would fill it
+                if (pat == 1) g.rule(b.x0, b.y0, b.x1, b.y1, kPaper, 3 * px * std::max(1.0f, std::round(g.scale())), 0);
+                g.rule(b.x0, b.y0, b.x1, b.y1, b.color >= 0 ? rgb((uint32_t)b.color) : rgb(0x000000), (pat == 1 ? 1 : sheet::borderPx(b.kind)) * px * std::max(1.0f, std::round(g.scale())), pat);
+            }
         }
         // text
         ID2D1DeviceContext* dc = g.dc();
@@ -1520,8 +1710,8 @@ void App::drawSheet(const Rect& area, OpenDoc& d) {
                     bool many = rg.c0 == 0 && rg.c1 >= sheet::kMaxCols - 1 && row >= rg.r0 && row <= rg.r1;
                     mutate(*this, d, [&](Workbook& b) {
                         Sheet& t = b.sheets[(size_t)b.active];
-                        if (many) for (int r = rg.r0; r <= std::min(rg.r1, rg.r0 + 5000); ++r) t.rowH[r] = pts;
-                        else t.rowH[row] = pts;
+                        if (many) for (int r = rg.r0; r <= std::min(rg.r1, rg.r0 + 5000); ++r) { t.rowH[r] = pts; t.autoRows.erase(r); }
+                        else { t.rowH[row] = pts; t.autoRows.erase(row); }
                     });
                 }
             }

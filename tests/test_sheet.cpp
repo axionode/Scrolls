@@ -30,6 +30,11 @@ double val(const Workbook& wb, const char* addr, int sheet = 0) {
     const Cell* cell = wb.sheets[(size_t)sheet].at(r, c);
     return cell ? cell->num : -999;
 }
+std::string zipText(const Bytes& z, const std::string& n) {
+    std::string s;
+    fmt::zipRead(z, n, s);
+    return s;
+}
 Workbook book() {
     Workbook wb;
     wb.sheets.push_back(Sheet{});
@@ -267,4 +272,76 @@ TEST(sheet_csv) {
     std::string tsv = "a\tb\n1\t2\n";
     Workbook t;
     CHECK(readCsv(Bytes(tsv.begin(), tsv.end()), t, "txt").ok && t.csvDelimiter == '\t' && val(t, "B2") == 2);
+}
+
+// ADR-0028: cell borders, theme colours and fitted row heights of a workbook.
+TEST(sheet_borders_roundtrip) {
+    Workbook wb = book();
+    set(wb, "B2", "Итого");
+    Style st;
+    st.bT = {4, -1};            // double
+    st.bB = {3, 0xC00000};      // thick, red
+    st.bL = {1, -1};            // thin
+    st.bR = {6, -1};            // dashed
+    wb.sheets[0].ref(1, 1).style = wb.styleId(st);
+    Style only;
+    only.bB = {2, -1};          // an empty cell that only carries a line
+    wb.sheets[0].ref(3, 0).style = wb.styleId(only);
+    wb.sheets[0].rowH[5] = 26.25f;
+    wb.sheets[0].autoRows.insert(5);
+    wb.sheets[0].rowH[6] = 30;
+    Bytes x = writeXlsx(wb);
+    std::string styles = zipText(x, "xl/styles.xml");
+    CHECK(styles.find("<top style=\"double\">") != std::string::npos && styles.find("<bottom style=\"thick\"><color rgb=\"FFC00000\"/>") != std::string::npos);
+    std::string sheet1 = zipText(x, "xl/worksheets/sheet1.xml");
+    CHECK(sheet1.find("<row r=\"6\" ht=\"26.25\">") != std::string::npos && sheet1.find("<row r=\"7\" ht=\"30\" customHeight=\"1\">") != std::string::npos);
+    Workbook back;
+    CHECK(readXlsx(x, back).ok);
+    const Cell* c = back.sheets[0].at(1, 1);
+    CHECK(c != nullptr);
+    if (c) {
+        const Style& s = back.styles[c->style];
+        CHECK(s.bT == (Side{4, -1}) && s.bB == (Side{3, 0xC00000}) && s.bL == (Side{1, -1}) && s.bR == (Side{6, -1}));
+    }
+    const Cell* e = back.sheets[0].at(3, 0);
+    CHECK(e && back.styles[e->style].bB.kind == 2 && !back.styles[e->style].bT.on());
+    CHECK(back.sheets[0].autoRows.count(5) == 1 && std::fabs(back.sheets[0].rowHeight(5) - 26.25f) < 0.01f);
+    CHECK(back.sheets[0].autoRows.count(6) == 0 && std::fabs(back.sheets[0].rowHeight(6) - 30) < 0.01f);
+    CHECK(borderKind("mediumDashed") == 8 && borderPx(2) == 2 && borderPx(3) == 3 && borderPattern(4) == 1 && borderPattern(7) == 3);
+    // inserting a row above moves the fitted height with its row
+    insertRows(back, 0, 2, 1);
+    CHECK(back.sheets[0].autoRows.count(6) == 1 && back.sheets[0].autoRows.count(5) == 0);
+}
+
+TEST(sheet_theme_colours_and_fitted_rows) {
+    // a workbook as a library writes it: theme fills and borders, large type, no row heights
+    auto z = [](const std::string& sheetRows) {
+        std::vector<fmt::ZipEntry> e;
+        e.push_back({"[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"});
+        e.push_back({"_rels/.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"});
+        e.push_back({"xl/workbook.xml", "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"});
+        e.push_back({"xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+            "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>"});
+        e.push_back({"xl/theme/theme1.xml", "<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:themeElements><a:clrScheme name=\"x\">"
+            "<a:dk1><a:sysClr val=\"windowText\" lastClr=\"000000\"/></a:dk1><a:lt1><a:sysClr val=\"window\" lastClr=\"FFFFFF\"/></a:lt1><a:dk2><a:srgbClr val=\"112233\"/></a:dk2>"
+            "<a:lt2><a:srgbClr val=\"EEECE1\"/></a:lt2><a:accent1><a:srgbClr val=\"804020\"/></a:accent1></a:clrScheme></a:themeElements></a:theme>"});
+        e.push_back({"xl/styles.xml", "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font>"
+            "<font><sz val=\"20\"/><name val=\"Calibri\"/></font></fonts><fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+            "<fill><patternFill patternType=\"solid\"><fgColor theme=\"4\"/></patternFill></fill></fills>"
+            "<borders count=\"2\"><border><left/><right/><top/><bottom/></border><border><left style=\"thin\"><color theme=\"3\"/></left><right/><top/><bottom style=\"medium\"><color indexed=\"64\"/></bottom></border></borders>"
+            "<cellXfs count=\"3\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\"/>"
+            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"2\" borderId=\"0\"/></cellXfs></styleSheet>"});
+        e.push_back({"xl/worksheets/sheet1.xml", "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" + sheetRows + "</sheetData></worksheet>"});
+        return fmt::zipWrite(e);
+    };
+    Workbook wb;
+    CHECK(readXlsx(z("<row r=\"1\"><c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t>INVOICE</t></is></c></row><row r=\"2\"><c r=\"A2\" s=\"2\"><v>5</v></c></row>"
+                     "<row r=\"3\" ht=\"40\"><c r=\"A3\" s=\"1\"><v>1</v></c></row>"), wb).ok);
+    const Style& s = wb.styles[wb.sheets[0].at(0, 0)->style];
+    CHECK(s.fill == 0x804020);                       // accent1 of this file's theme
+    CHECK(s.bL == (Side{1, 0x112233}) && s.bB == (Side{2, -1}) && !s.bT.on());
+    // 20 pt type with no height in the file: the row grows as Excel would grow it, and stays automatic
+    CHECK(std::fabs(wb.sheets[0].rowHeight(0) - 26.25f) < 0.01f && wb.sheets[0].autoRows.count(0) == 1);
+    CHECK(std::fabs(wb.sheets[0].rowHeight(1) - 15) < 0.01f);
+    CHECK(std::fabs(wb.sheets[0].rowHeight(2) - 40) < 0.01f && wb.sheets[0].autoRows.count(2) == 1);
 }

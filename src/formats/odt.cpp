@@ -61,6 +61,20 @@ int64_t colorOf(const std::string& s) {
     if (s.size() == 7 && s[0] == '#') return (int64_t)strtoul(s.c_str() + 1, nullptr, 16);
     return -1;
 }
+// A border in XSL-FO words, "0.5pt solid #000000" or "none", as a line (ADR-0028); the colour comes back apart.
+BorderLine foLine(const std::string& v, int64_t& color) {
+    color = -1;
+    if (v.empty() || v.find("none") != std::string::npos || v.find("hidden") != std::string::npos) return {};
+    int32_t tw = lenTw(v);
+    if (tw == kUnset || tw <= 0) return {};
+    uint8_t kind = v.find("double") != std::string::npos ? 1 : v.find("dash") != std::string::npos ? 2 : v.find("dot") != std::string::npos ? 3 : 0;
+    double eighths = tw * 8 / 20.0;
+    if (kind == 1) eighths /= 3;   // a double border names its whole width
+    size_t h = v.find('#');
+    if (h != std::string::npos) { int64_t c = colorOf(v.substr(h, 7)); if (c > 0) color = c; }
+    return {(uint8_t)std::clamp((int)(eighths + 0.5), 2, 96), kind};
+}
+struct CellLines { BorderLine s[4]; int64_t color = -1; };   // top, left, bottom, right
 std::string hexColor(uint32_t c) {
     char b[8];
     snprintf(b, sizeof(b), "#%06x", c & 0xFFFFFF);
@@ -78,6 +92,8 @@ struct OStyle {
     int8_t keepNext = -1, keepLines = -1, breakBefore = -1, breakAfter = -1;
     bool borderBottom = false;
     int borderWidth = 0;
+    BorderLine ruleTop, ruleBottom;      // fo:border-top and fo:border-bottom of the paragraph (ADR-0028)
+    int64_t ruleColor = -1;
     // text
     int8_t bold = -1, italic = -1, underline = -1, strike = -1, vert = -1;
     int32_t size = 0;
@@ -184,6 +200,12 @@ private:
                 if (attr(p, "keep-together") == "always") s.keepLines = 1;
                 if (attr(p, "break-before") == "page") s.breakBefore = 1;
                 if (attr(p, "break-after") == "page") s.breakAfter = 1;
+                {
+                    int64_t c1 = -1, c2 = -1;
+                    s.ruleTop = foLine(attr(p, "border-top"), c1);
+                    s.ruleBottom = foLine(attr(p, "border-bottom"), c2);
+                    s.ruleColor = s.ruleBottom.on() ? c2 : c1;
+                }
                 std::string bb = attr(p, "border-bottom");
                 if (!bb.empty() && bb != "none") { s.borderBottom = true; s.borderWidth = bb.find("double") != std::string::npos ? 2 : lenTw(bb) >= 30 ? 1 : 0; }
             } else if (is(p, "text-properties")) {
@@ -404,6 +426,9 @@ private:
             out.masterPage = s.masterPage;
             out.borderBottom = s.borderBottom;
             out.borderWidth = s.borderWidth;
+            out.ruleTop = s.ruleTop;
+            out.ruleBottom = s.ruleBottom;
+            out.ruleColor = s.ruleColor;
             out.listStyle = s.listStyle;
         }
         if (out.display.empty() || depth == 0) {}
@@ -487,6 +512,9 @@ private:
         if (ps.line != kUnset) b.pf.lineSpacing = ps.line;
         if (ps.keepNext == 1) b.pf.keepNext = 1;
         if (ps.keepLines == 1) b.pf.keepLines = 1;
+        b.pf.ruleTop = ps.ruleTop;
+        b.pf.ruleBottom = ps.ruleBottom;
+        b.pf.ruleColor = ps.ruleColor;
         if (list) {
             ListKind k = ListKind::Bullet;
             auto it = listStyles_.find(list->style);
@@ -710,6 +738,12 @@ private:
                         int32_t w = 0;
                         for (int q = col; q < col + span && q < (int)cols.size(); ++q) w += cols[(size_t)q];
                         CellRef cr{tid, (uint16_t)row, (uint16_t)col, (uint16_t)span, (int8_t)(rspan > 1 ? 1 : 0), w, shade, header};
+                        // a cell has the lines its style names, and no others
+                        cr.bT = cr.bL = cr.bB = cr.bR = {};
+                        if (auto cb = cellLines_.find(attr(c, "style-name")); cb != cellLines_.end()) {
+                            cr.bT = cb->second.s[0]; cr.bL = cb->second.s[1]; cr.bB = cb->second.s[2]; cr.bR = cb->second.s[3];
+                            cr.bColor = cb->second.color;
+                        }
                         if (rspan > 1) rowsLeft[(size_t)col] = rspan - 1;
                         size_t before = d_.blocks.size();
                         for (pugi::xml_node p = c.first_child(); p; p = p.next_sibling()) {
@@ -729,6 +763,7 @@ private:
     }
     std::map<std::string, int32_t> colWidth_;
     std::map<std::string, int64_t> cellShade_;
+    std::map<std::string, CellLines> cellLines_;
 
     void container(const pugi::xml_node& n) {
         // table column widths and cell backgrounds come from automatic styles
@@ -781,8 +816,21 @@ public:
                 int32_t w = lenTw(attr(child(st, "table-column-properties"), "column-width"));
                 if (w != kUnset) colWidth_[attr(st, "name")] = w;
             } else if (fam == "table-cell") {
-                int64_t c = colorOf(attr(child(st, "table-cell-properties"), "background-color"));
+                pugi::xml_node cp = child(st, "table-cell-properties");
+                int64_t c = colorOf(attr(cp, "background-color"));
                 if (c >= 0) cellShade_[attr(st, "name")] = c;
+                CellLines cl;
+                bool any = false;
+                static const char* sides[4] = {"border-top", "border-left", "border-bottom", "border-right"};
+                std::string all = attr(cp, "border");
+                for (int k = 0; k < 4; ++k) {
+                    std::string v = attr(cp, sides[k]);
+                    if (v.empty()) v = all;
+                    int64_t col = -1;
+                    cl.s[k] = foLine(v, col);
+                    if (cl.s[k].on()) { any = true; if (col > 0 && cl.color < 0) cl.color = col; }
+                }
+                if (any) cellLines_[attr(st, "name")] = cl;
             }
         }
     }
@@ -897,6 +945,8 @@ private:
         if (rp.keepLines) pp += " fo:keep-together=\"always\"";
         if ((breakBefore || rp.pageBreakBefore) && master < 0) pp += " fo:break-before=\"page\"";
         if (rp.shade >= 0) pp += " fo:background-color=\"" + hexColor(st_.themeColors ? (uint32_t)rp.shade : 0xF2F2F2) + "\"";
+        if (!separator && b.pf.ruleTop.on()) pp += " fo:border-top=\"" + foBorder(b.pf.ruleTop, b.pf.ruleColor) + "\" fo:padding-top=\"0.035cm\"";
+        if (!separator && b.pf.ruleBottom.on()) pp += " fo:border-bottom=\"" + foBorder(b.pf.ruleBottom, b.pf.ruleColor) + "\" fo:padding-bottom=\"0.035cm\"";
         if (separator) {
             const char* bt = b.sepKind == 2 ? "1.1pt double" : b.sepKind == 1 ? "1.5pt solid" : "0.5pt solid";
             pp += std::string(" fo:border-bottom=\"") + bt + " " + hexColor(outColor(pr_.separator)) + "\" fo:padding-bottom=\"0.05cm\"";
@@ -1089,7 +1139,7 @@ private:
                     col += c.span;
                     continue;
                 }
-                std::string cs = cellStyle(c.shade);
+                std::string cs = cellStyle(c.shade, c.ref);
                 o += "<table:table-cell table:style-name=\"" + cs + "\" office:value-type=\"string\"";
                 if (c.span > 1) o += " table:number-columns-spanned=\"" + std::to_string(c.span) + "\"";
                 if (c.rowspan > 1) o += " table:number-rows-spanned=\"" + std::to_string(c.rowspan) + "\"";
@@ -1105,16 +1155,32 @@ private:
         if (inHeader) o += "</table:table-header-rows>";
         return o + "</table:table>";
     }
-    std::string cellStyle(int64_t shade) {
+    // one border in XSL-FO words: "1.5pt solid #000000", "none"
+    std::string foBorder(const BorderLine& l, int64_t color) {
+        if (!l.on()) return "none";
+        static const char* kinds[] = {"solid", "double", "dashed", "dotted"};
+        char w[24];
+        snprintf(w, sizeof(w), "%.4g", l.w / 8.0 * (l.kind == 1 ? 3 : 1));
+        return std::string(w) + "pt " + kinds[l.kind & 3] + " " + hexColor(color >= 0 ? (uint32_t)color : outColor(pr_.text));
+    }
+    std::string cellStyle(int64_t shade, const CellRef& ref) {
         std::string name = shade >= 0 ? "Cell" + hexColor((uint32_t)shade).substr(1) : "Cell";
+        std::string borders = "fo:border=\"0.5pt solid " + hexColor(outColor(pr_.text)) + "\"";
+        if (!ref.plainBorders()) {
+            borders = "fo:border-top=\"" + foBorder(ref.bT, ref.bColor) + "\" fo:border-left=\"" + foBorder(ref.bL, ref.bColor) + "\" fo:border-bottom=\"" +
+                      foBorder(ref.bB, ref.bColor) + "\" fo:border-right=\"" + foBorder(ref.bR, ref.bColor) + "\"";
+            auto it = cellBorderNames_.find(borders);
+            if (it == cellBorderNames_.end()) it = cellBorderNames_.emplace(borders, (int)cellBorderNames_.size() + 1).first;
+            name += "B" + std::to_string(it->second);
+        }
         if (!cellStyles_.count(name)) {
             cellStyles_.insert(name);
-            autoStyles_ += "<style:style style:name=\"" + name + "\" style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"0.1cm\" fo:border=\"0.5pt solid " +
-                           hexColor(outColor(pr_.text)) + "\"" + (shade >= 0 ? " fo:background-color=\"" + hexColor((uint32_t)shade) + "\"" : std::string()) +
-                           "/></style:style>";
+            autoStyles_ += "<style:style style:name=\"" + name + "\" style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"0.1cm\" " + borders +
+                           (shade >= 0 ? " fo:background-color=\"" + hexColor((uint32_t)shade) + "\"" : std::string()) + "/></style:style>";
         }
         return name;
     }
+    std::map<std::string, int> cellBorderNames_;
     std::set<std::string> cellStyles_;
 
     std::string pageFloats() {

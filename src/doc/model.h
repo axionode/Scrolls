@@ -47,12 +47,23 @@ struct TabStop {
     bool operator==(const TabStop&) const = default;
 };
 
+// A line of a border: above or below a paragraph, on a side of a table cell (ADR-0028).
+struct BorderLine {
+    uint8_t w = 0;        // eighths of a point (4 = 0.5 pt, 12 = 1.5 pt, 18 = 2.25 pt); 0 = no line
+    uint8_t kind = 0;     // 0 single, 1 double, 2 dashed, 3 dotted
+    bool on() const { return w > 0; }
+    bool operator==(const BorderLine&) const = default;
+};
+inline constexpr BorderLine kThinLine{4, 0};
+
 struct ParaFmt {
     Align align = Align::Unset;
     int32_t indentL = kUnset, indentR = kUnset, firstLine = kUnset;   // twips; firstLine < 0 = hanging
     int32_t spaceBefore = kUnset, spaceAfter = kUnset;                // twips
     int32_t lineSpacing = kUnset;                                     // percent: 100 single, 115, 150...
     int8_t keepNext = -1, keepLines = -1, pageBreakBefore = -1;
+    BorderLine ruleTop, ruleBottom;                                         // a line above and below the paragraph
+    int64_t ruleColor = -1;                                           // 0xRRGGBB, -1 = the text colour
     std::vector<TabStop> tabs;
     bool empty() const { return *this == ParaFmt{}; }
     bool operator==(const ParaFmt&) const = default;
@@ -96,6 +107,9 @@ struct CellRef {
     int32_t width = 0;          // twips, 0 = share the rest equally
     int64_t shade = -1;         // background 0xRRGGBB, -1 none
     bool header = false;        // repeat as header row (row flag, the same in every cell of the row)
+    BorderLine bT = kThinLine, bL = kThinLine, bB = kThinLine, bR = kThinLine;   // the cell's own lines: top, left, bottom, right
+    int64_t bColor = -1;        // their colour 0xRRGGBB, -1 = black
+    bool plainBorders() const { return bT == kThinLine && bL == kThinLine && bB == kThinLine && bR == kThinLine && bColor < 0; }
     bool in() const { return table != 0; }
     bool sameCell(const CellRef& o) const { return table == o.table && row == o.row && col == o.col; }
     bool operator==(const CellRef&) const = default;

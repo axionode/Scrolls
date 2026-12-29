@@ -133,17 +133,132 @@ std::map<std::string, std::string> parseStyle(const std::string& s) {
     return m;
 }
 
+// One CSS border value ("1.5pt solid #000", "none", ".5pt solid windowtext") as a line (ADR-0028).
+struct CssBorder { bool set = false; BorderLine line; int64_t color = -1; };
+CssBorder parseCssBorder(const std::string& value) {
+    CssBorder r;
+    std::string v = lower(value);
+    std::vector<std::string> tok;
+    std::string cur;
+    int paren = 0;
+    for (char c : v) {
+        if (c == '(') ++paren;
+        if (c == ')') --paren;
+        if ((c == ' ' || c == '\t' || c == '\n' || c == '\r') && paren <= 0) { if (!cur.empty()) tok.push_back(cur); cur.clear(); }
+        else if (c != '!') cur += c;
+        else break;
+    }
+    if (!cur.empty()) tok.push_back(cur);
+    if (tok.empty()) return r;
+    r.set = true;
+    double pt = 0.75;
+    int kind = -1;   // -1: no style named
+    bool off = false;
+    for (auto& t : tok) {
+        if (t == "none" || t == "hidden" || t == "0") off = true;
+        else if (t == "solid" || t == "inset" || t == "outset" || t == "groove" || t == "ridge") kind = 0;
+        else if (t == "double") kind = 1;
+        else if (t == "dashed") kind = 2;
+        else if (t == "dotted") kind = 3;
+        else if (t == "thin") pt = 0.75;
+        else if (t == "medium") pt = 1.5;
+        else if (t == "thick") pt = 2.25;
+        else if ((t[0] >= '0' && t[0] <= '9') || t[0] == '.') {
+            char* end = nullptr;
+            double n = strtod(t.c_str(), &end);
+            std::string unit = end ? end : "";
+            pt = unit == "pt" ? n : unit == "px" || unit.empty() ? n * 0.75 : unit == "mm" ? n * 2.835 : unit == "cm" ? n * 28.35 : unit == "in" ? n * 72 : n * 0.75;
+            if (n <= 0) off = true;
+        } else if (t != "windowtext" && t != "currentcolor" && t != "black") {
+            int64_t c = parseColor(t);
+            if (c > 0) r.color = c;
+        }
+    }
+    if (off || kind < 0) return r;   // CSS draws no border without a style
+    // a double line names its whole width: two lines and a gap
+    double one = kind == 1 ? pt / 3 : pt;
+    r.line = {(uint8_t)std::clamp((int)(one * 8 + 0.5), 2, 96), (uint8_t)kind};
+    return r;
+}
+// the four sides out of a set of declarations: top, left, bottom, right; false when none of them is named
+bool cssBorders(const std::map<std::string, std::string>& st, CssBorder out[4]) {
+    bool any = false;
+    auto it = st.find("border");
+    if (it != st.end()) { CssBorder b = parseCssBorder(it->second); if (b.set) { for (int k = 0; k < 4; ++k) out[k] = b; any = true; } }
+    it = st.find("border-style");
+    if (it != st.end() && lower(it->second).find("none") == 0) { for (int k = 0; k < 4; ++k) { out[k] = {}; out[k].set = true; } any = true; }
+    static const char* names[4] = {"border-top", "border-left", "border-bottom", "border-right"};
+    for (int k = 0; k < 4; ++k) {
+        it = st.find(names[k]);
+        if (it == st.end()) continue;
+        CssBorder b = parseCssBorder(it->second);
+        if (b.set) { out[k] = b; any = true; }
+    }
+    return any;
+}
+
 struct HtmlBuilder {
     Document& d;
     ImportReport& rep;
-    struct Frame { std::string tag; CharFmt fmt; bool block; bool skipping = false; };
+    struct Frame { std::string tag; CharFmt fmt; bool block; bool skipping = false; size_t blockStart = 0; CssBorder rT, rB; };
+    // rules of <style> blocks for plain selectors: "td", ".name", "td.name" (Excel and Word put cell borders there)
+    std::map<std::string, std::map<std::string, std::string>> css;
+    void addCss(const std::string& sheet) {
+        size_t p = 0;
+        while (p < sheet.size()) {
+            size_t o = sheet.find('{', p);
+            if (o == std::string::npos) break;
+            size_t c = sheet.find('}', o);
+            if (c == std::string::npos) break;
+            std::string sel = lower(sheet.substr(p, o - p));
+            auto decls = parseStyle(sheet.substr(o + 1, c - o - 1));
+            size_t s0 = 0;
+            while (s0 <= sel.size()) {
+                size_t comma = sel.find(',', s0);
+                std::string one = sel.substr(s0, comma == std::string::npos ? std::string::npos : comma - s0);
+                size_t a = one.find_first_not_of(" \t\r\n"), b = one.find_last_not_of(" \t\r\n");
+                if (a != std::string::npos) {
+                    one = one.substr(a, b - a + 1);
+                    if (one.find_first_of(" >+~:[#*@") == std::string::npos)
+                        for (auto& [k, v] : decls) css[one][k] = v;
+                }
+                if (comma == std::string::npos) break;
+                s0 = comma + 1;
+            }
+            p = c + 1;
+        }
+    }
+    // the declarations that reach an element: its tag rule, its class rules, its own style attribute
+    std::map<std::string, std::string> cascade(const Tag& t, const std::map<std::string, std::string>& own) const {
+        if (css.empty()) return own;
+        std::map<std::string, std::string> m;
+        auto take = [&](const std::string& sel) { auto it = css.find(sel); if (it != css.end()) for (auto& [k, v] : it->second) m[k] = v; };
+        take(t.name);
+        auto ci = t.attrs.find("class");
+        if (ci != t.attrs.end()) {
+            std::string cls = lower(ci->second), one;
+            for (size_t i = 0; i <= cls.size(); ++i) {
+                if (i < cls.size() && cls[i] != ' ') { one += cls[i]; continue; }
+                if (!one.empty()) { take("." + one); take(t.name + "." + one); }
+                one.clear();
+            }
+        }
+        for (auto& [k, v] : own) m[k] = v;
+        return m;
+    }
     std::vector<Frame> stack;
     struct ListCtx { ListKind kind; uint32_t id; };
     std::vector<ListCtx> lists;
     int pre = 0, skip = 0, quote = 0;
     bool needBlock = true;          // next text starts a new paragraph
     // tables: blocks made inside <td> get the cell; nested tables stay text inside the outer cell
-    struct TableState { uint32_t id; int row = -1; int col = 0; size_t cellStart = 0; bool inCell = false; int span = 1; bool header = false; std::vector<int> busy; };
+    struct TableState {
+        uint32_t id; int row = -1; int col = 0; size_t cellStart = 0; bool inCell = false; int span = 1; bool header = false; std::vector<int> busy;
+        int border = -1;                 // the table's border attribute: 0 = no lines, -1 = not given
+        bool cellLines = false;          // the open cell names its lines
+        CssBorder cb[4];
+        int64_t shade = -1;
+    };
     std::vector<TableState> tables;
     uint32_t nextTable = 1;
     StyleId pendingStyle = StyleId::Normal;
@@ -333,6 +448,8 @@ struct HtmlBuilder {
             if (n == "table") {
                 breakBlock();
                 tables.push_back({nextTable++});
+                auto ba = t.attrs.find("border");
+                if (ba != t.attrs.end()) tables.back().border = atoi(ba->second.c_str()) > 0 ? 1 : 0;
             } else if (n == "tr" && !nested && !tables.empty()) {
                 breakBlock();
                 tables.back().row++;
@@ -347,6 +464,22 @@ struct HtmlBuilder {
                 ts.span = at == t.attrs.end() ? 1 : std::clamp(atoi(at->second.c_str()), 1, 40);
                 ts.header = n == "th";
                 if (n == "th") f.bold = 1;
+                // the cell's own lines and background (ADR-0028); a cell that names none keeps thin lines
+                auto cs = cascade(t, st);
+                for (auto& b : ts.cb) b = {};
+                ts.cellLines = cssBorders(cs, ts.cb);
+                if (!ts.cellLines && ts.border == 0) { ts.cellLines = true; for (auto& b : ts.cb) b.set = true; }
+                ts.shade = -1;
+                for (const char* key : {"background", "background-color"}) {
+                    auto bi = cs.find(key);
+                    if (bi == cs.end()) continue;
+                    int64_t c = parseColor(bi->second.substr(0, bi->second.find(' ')));
+                    if (c >= 0 && c != 0xFFFFFF) ts.shade = c;
+                }
+                if (auto bg = t.attrs.find("bgcolor"); bg != t.attrs.end() && ts.shade < 0) {
+                    int64_t c = parseColor(bg->second);
+                    if (c >= 0 && c != 0xFFFFFF) ts.shade = c;
+                }
             } else if (n == "tr" || n == "td" || n == "th") {
                 // nested table: the old way, a row as text with tabs
                 if (n == "tr") { breakBlock(); rowHasCell = false; }
@@ -381,7 +514,18 @@ struct HtmlBuilder {
             if (!needBlock && al.size() && !d.blocks.empty()) d.blocks.back().pf.align = pendingAlign;
         }
         applyStyle(f, st);
-        if (!t.selfClose) stack.push_back({n, f, block});
+        if (!t.selfClose) {
+            stack.push_back({n, f, block});
+            // a line above or below a paragraph: border-top and border-bottom of p, h1..h6 and of the div Word wraps them in
+            if (block && (n == "p" || n == "div" || (n.size() == 2 && n[0] == 'h')) && (tables.empty() || tables.back().inCell)) {
+                CssBorder cb[4];
+                if (cssBorders(cascade(t, st), cb) && !(cb[1].line.on() && cb[3].line.on())) {   // a full box is not a rule
+                    stack.back().blockStart = d.blocks.size();
+                    stack.back().rT = cb[0];
+                    stack.back().rB = cb[2];
+                }
+            }
+        }
     }
 
     void endTag(const Tag& t) {
@@ -392,6 +536,15 @@ struct HtmlBuilder {
                 const std::string& n = stack.back().tag;
                 if (stack.back().skipping) skip = std::max(0, skip - 1);
                 else if (stack.back().block) {
+                    if (stack.back().rT.line.on() || stack.back().rB.line.on()) {
+                        const Frame& fr = stack.back();
+                        Block* first = nullptr;
+                        Block* last = nullptr;
+                        for (size_t q = fr.blockStart; q < d.blocks.size(); ++q)
+                            if (d.blocks[q].isText()) { if (!first) first = &d.blocks[q]; last = &d.blocks[q]; }
+                        if (first && fr.rT.line.on()) { first->pf.ruleTop = fr.rT.line; first->pf.ruleColor = fr.rT.color; }
+                        if (last && fr.rB.line.on()) { last->pf.ruleBottom = fr.rB.line; last->pf.ruleColor = fr.rB.color; }
+                    }
                     if (n == "blockquote") quote = std::max(0, quote - 1);
                     if (n == "pre") pre = std::max(0, pre - 1);
                     if ((n == "ul" || n == "ol") && !lists.empty()) lists.pop_back();
@@ -401,7 +554,15 @@ struct HtmlBuilder {
                         if (d.blocks.size() == ts.cellStart) d.blocks.push_back(d.makeParagraph());
                         for (size_t k = ts.cellStart; k < d.blocks.size(); ++k) {
                             if (!d.blocks[k].isText()) continue;
-                            d.blocks[k].cell = {ts.id, (uint16_t)ts.row, (uint16_t)ts.col, (uint16_t)ts.span, 0, 0, -1, ts.header};
+                            CellRef& cr = d.blocks[k].cell;
+                            cr = {ts.id, (uint16_t)ts.row, (uint16_t)ts.col, (uint16_t)ts.span, 0, 0, ts.shade, ts.header};
+                            if (ts.cellLines) {
+                                BorderLine* to[4] = {&cr.bT, &cr.bL, &cr.bB, &cr.bR};
+                                for (int q = 0; q < 4; ++q) {
+                                    *to[q] = ts.cb[q].line;
+                                    if (ts.cb[q].line.on() && ts.cb[q].color >= 0 && cr.bColor < 0) cr.bColor = ts.cb[q].color;
+                                }
+                            }
                             d.blocks[k].list = ListRef{};
                         }
                         ts.col += ts.span;
@@ -459,6 +620,20 @@ ImportResult importHtml(const std::string& src) {
             Tag t;
             if (parseTag(s, k, t) && t.attrs.count("name") && t.attrs.count("content")) r.sourceProps["meta:" + lower(t.attrs["name"])] = t.attrs["content"];
             mp += 5;
+        }
+    }
+    // <style> blocks: the rules for plain selectors (cell borders of Excel and Word live there)
+    {
+        std::string ls = lower(s);
+        size_t sp = 0;
+        while ((sp = ls.find("<style", sp)) != std::string::npos) {
+            size_t open = ls.find('>', sp), close = ls.find("</style", sp);
+            if (open == std::string::npos || close == std::string::npos || close < open) break;
+            std::string sheet = s.substr(open + 1, close - open - 1);
+            for (const char* mark : {"<!--", "-->"})
+                for (size_t m; (m = sheet.find(mark)) != std::string::npos;) sheet.erase(m, strlen(mark));
+            b.addCss(sheet);
+            sp = close + 7;
         }
     }
     while (i < s.size()) {
@@ -585,6 +760,20 @@ std::string exportHtml(const Document& d, const ExportStyle& es) {
         }
         return inner;
     };
+    // one border line in CSS (ADR-0028): "1.5pt solid #000000"
+    auto cssLine = [&](const BorderLine& l, int64_t color) {
+        if (!l.on()) return std::string("none");
+        static const char* kinds[] = {"solid", "double", "dashed", "dotted"};
+        double pt = l.w / 8.0 * (l.kind == 1 ? 3 : 1);
+        char w[24];
+        snprintf(w, sizeof(w), "%.4g", pt);
+        return std::string(w) + "pt " + kinds[l.kind & 3] + " " + col(color >= 0 ? (uint32_t)color : pr.text);
+    };
+    auto cellBorders = [&](const CellRef& c) {
+        if (c.bT == c.bL && c.bT == c.bB && c.bT == c.bR) return "border:" + cssLine(c.bT, c.bColor) + ";";
+        return "border-top:" + cssLine(c.bT, c.bColor) + ";border-left:" + cssLine(c.bL, c.bColor) + ";border-bottom:" + cssLine(c.bB, c.bColor) +
+               ";border-right:" + cssLine(c.bR, c.bColor) + ";";
+    };
     for (size_t i = 0; i < d.blocks.size(); ++i) {
         const Block& b = d.blocks[i];
         if (b.list.kind == ListKind::None) closeLists(0);
@@ -597,7 +786,7 @@ std::string exportHtml(const Document& d, const ExportStyle& es) {
                 for (auto& c : row.cells) {
                     if (c.vmerge == 2) continue;
                     std::string tag = row.header ? "th" : "td";
-                    out += "<" + tag + " style=\"border:1px solid " + col(pr.text) + ";padding:2pt 5pt;vertical-align:top";
+                    out += "<" + tag + " style=\"" + cellBorders(c.ref) + "padding:2pt 5pt;vertical-align:top";
                     if (c.shade >= 0) out += ";background:" + col((uint32_t)c.shade);
                     out += "\"";
                     if (c.span > 1) out += " colspan=\"" + std::to_string(c.span) + "\"";
@@ -623,6 +812,13 @@ std::string exportHtml(const Document& d, const ExportStyle& es) {
         if (b.pf.align == Align::Center) attr = " style=\"text-align:center\"";
         else if (b.pf.align == Align::Right) attr = " style=\"text-align:right\"";
         else if (b.pf.align == Align::Justify) attr = " style=\"text-align:justify\"";
+        if (b.pf.ruleTop.on() || b.pf.ruleBottom.on()) {
+            std::string rs;
+            if (b.pf.ruleTop.on()) rs += "border-top:" + cssLine(b.pf.ruleTop, b.pf.ruleColor) + ";padding-top:1pt;";
+            if (b.pf.ruleBottom.on()) rs += "border-bottom:" + cssLine(b.pf.ruleBottom, b.pf.ruleColor) + ";padding-bottom:1pt;";
+            if (attr.empty()) attr = " style=\"" + rs + "\"";
+            else attr.insert(attr.size() - 1, ";" + rs);
+        }
         if (b.list.kind != ListKind::None) {
             size_t depth = (size_t)b.list.level + 1;
             if (open.size() > depth) closeLists(depth);

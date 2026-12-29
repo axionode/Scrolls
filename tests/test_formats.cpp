@@ -1192,3 +1192,138 @@ TEST(paragraph_settings_all_formats) {
         check(r, "scroll", 0);
     }
 }
+
+// ADR-0028: a line above or below a paragraph and the lines of table cells survive every format that has them.
+TEST(borders_all_formats) {
+    Document d;
+    Block h = d.makeParagraph(u"Счёт № 118");
+    h.pf.ruleBottom = {18, 0};
+    h.pf.ruleColor = 0x1F4E79;
+    d.blocks.push_back(h);
+    Block t = d.makeParagraph(u"Итого");
+    t.pf.ruleTop = {4, 1};
+    d.blocks.push_back(t);
+    // the first row has no lines but a bold red one below; the second keeps thin lines and a dashed right side
+    for (int r = 0; r < 2; ++r)
+        for (int c = 0; c < 2; ++c) {
+            Block b = d.makeParagraph(textOf("r" + std::to_string(r) + "c" + std::to_string(c)));
+            b.cell = {3, (uint16_t)r, (uint16_t)c, 1, 0, 3000, -1, false};
+            if (r == 0) { b.cell.bT = b.cell.bL = b.cell.bR = {}; b.cell.bB = {18, 0}; b.cell.bColor = 0xC00000; }
+            else if (c == 1) b.cell.bR = {8, 2};
+            d.blocks.push_back(b);
+        }
+    d.blocks.push_back(d.makeParagraph(u"после"));
+    for (auto& b : d.blocks) normalizeRuns(b);
+    auto check = [&](const ImportResult& r, const char* what) {
+        CHECK(r.ok);
+        const Block* head = nullptr;
+        const Block* total = nullptr;
+        const Block* c00 = nullptr;
+        const Block* c11 = nullptr;
+        const Block* c10 = nullptr;
+        for (auto& b : r.doc.blocks) {
+            if (b.text == u"Счёт № 118") head = &b;
+            if (b.text == u"Итого") total = &b;
+            if (b.text == u"r0c0") c00 = &b;
+            if (b.text == u"r1c1") c11 = &b;
+            if (b.text == u"r1c0") c10 = &b;
+        }
+        if (!head || !total || !c00 || !c11 || !c10) { printf("  missing blocks in %s\n", what); CHECK(false); return; }
+        bool ok = head->pf.ruleBottom == BorderLine{18, 0} && !head->pf.ruleTop.on() && head->pf.ruleColor == 0x1F4E79 &&
+                  total->pf.ruleTop == BorderLine{4, 1} && !total->pf.ruleBottom.on() && c00->cell.in() && !c00->cell.bT.on() &&
+                  !c00->cell.bL.on() && !c00->cell.bR.on() && c00->cell.bB == BorderLine{18, 0} && c00->cell.bColor == 0xC00000 &&
+                  c11->cell.bR == BorderLine{8, 2} && c11->cell.bT == kThinLine && c11->cell.bL == kThinLine && c10->cell.plainBorders();
+        if (!ok)
+            printf("  borders differ in %s: head %d/%d c%llx total %d/%d c00 %d %d %d %d c%llx c11 r%d/%d t%d\n", what, head->pf.ruleBottom.w,
+                   head->pf.ruleBottom.kind, (long long)head->pf.ruleColor, total->pf.ruleTop.w, total->pf.ruleTop.kind, c00->cell.bT.w, c00->cell.bL.w,
+                   c00->cell.bB.w, c00->cell.bR.w, (long long)c00->cell.bColor, c11->cell.bR.w, c11->cell.bR.kind, c11->cell.bT.w);
+        CHECK(ok);
+    };
+    Bytes docx = exportDocx(d, ExportStyle{});
+    std::string xml = zipText(docx, "word/document.xml");
+    CHECK(xml.find("<w:pBdr><w:bottom w:val=\"single\" w:sz=\"18\"") != std::string::npos);
+    CHECK(xml.find("<w:tcBorders><w:top w:val=\"nil\"/>") != std::string::npos);
+    check(importDocx(docx), "docx");
+    check(importRtf(bytesOf(exportRtf(d, ExportStyle{}))), "rtf");
+    check(importOdt(exportOdt(d, ExportStyle{})), "odt");
+    check(importHtml(exportHtml(d, ExportStyle{})), "html");
+    {
+        ImportResult r;
+        r.ok = documentFromJson(documentToJson(d), r.doc);
+        check(r, "scroll");
+    }
+}
+
+// A Word table has the lines its style, its own borders and its cells name, and no others (ADR-0028).
+TEST(docx_table_borders_from_style) {
+    const std::string W = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
+    auto build = [&](const std::string& tblPr, const std::string& tcPr) {
+        std::vector<ZipEntry> z;
+        z.push_back({"[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"});
+        z.push_back({"_rels/.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"});
+        z.push_back({"word/_rels/document.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>"});
+        z.push_back({"word/styles.xml", "<w:styles " + W + "><w:style w:type=\"table\" w:default=\"1\" w:styleId=\"TableNormal\"><w:name w:val=\"Normal Table\"/></w:style>"
+            "<w:style w:type=\"table\" w:styleId=\"TableGrid\"><w:name w:val=\"Table Grid\"/><w:basedOn w:val=\"TableNormal\"/><w:tblPr><w:tblBorders>"
+            "<w:top w:val=\"single\" w:sz=\"4\" w:color=\"auto\"/><w:left w:val=\"single\" w:sz=\"4\" w:color=\"auto\"/><w:bottom w:val=\"single\" w:sz=\"4\" w:color=\"auto\"/>"
+            "<w:right w:val=\"single\" w:sz=\"4\" w:color=\"auto\"/><w:insideH w:val=\"single\" w:sz=\"4\" w:color=\"auto\"/><w:insideV w:val=\"single\" w:sz=\"4\" w:color=\"auto\"/>"
+            "</w:tblBorders></w:tblPr></w:style></w:styles>"});
+        std::string cell = "<w:tc><w:tcPr>" + tcPr + "</w:tcPr><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc>";
+        std::string plain = "<w:tc><w:p><w:r><w:t>y</w:t></w:r></w:p></w:tc>";
+        z.push_back({"word/document.xml", "<w:document " + W + "><w:body><w:tbl><w:tblPr>" + tblPr + "</w:tblPr><w:tr>" + cell + plain + "</w:tr><w:tr>" + plain + plain +
+            "</w:tr></w:tbl><w:p/></w:body></w:document>"});
+        return importDocx(zipWrite(z));
+    };
+    // no style and no borders: a layout table without lines
+    ImportResult none = build("", "");
+    CHECK(none.ok && none.doc.blocks[0].cell.in());
+    for (auto& b : none.doc.blocks)
+        if (b.cell.in()) CHECK(!b.cell.bT.on() && !b.cell.bL.on() && !b.cell.bB.on() && !b.cell.bR.on());
+    // the grid style gives every cell thin lines
+    ImportResult grid = build("<w:tblStyle w:val=\"TableGrid\"/>", "");
+    for (auto& b : grid.doc.blocks)
+        if (b.cell.in()) CHECK(b.cell.plainBorders());
+    // the table's own borders: a bold frame outside, nothing inside; one cell overrides its bottom line
+    ImportResult own = build("<w:tblBorders><w:top w:val=\"single\" w:sz=\"12\"/><w:left w:val=\"single\" w:sz=\"12\"/><w:bottom w:val=\"single\" w:sz=\"12\"/>"
+                             "<w:right w:val=\"single\" w:sz=\"12\"/></w:tblBorders>",
+                             "<w:tcBorders><w:bottom w:val=\"double\" w:sz=\"6\" w:color=\"FF0000\"/></w:tcBorders>");
+    const CellRef& a = own.doc.blocks[0].cell;    // top left
+    const CellRef& b2 = own.doc.blocks[3].cell;   // bottom right
+    CHECK(a.bT == BorderLine{12, 0} && a.bL == BorderLine{12, 0} && !a.bR.on() && a.bB == BorderLine{6, 1} && a.bColor == 0xFF0000);
+    CHECK(b2.bB == BorderLine{12, 0} && b2.bR == BorderLine{12, 0} && !b2.bT.on() && !b2.bL.on());
+    // an empty paragraph with a bottom border is still a separator, one with text keeps its line
+    {
+        std::vector<ZipEntry> z;
+        z.push_back({"[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"});
+        z.push_back({"_rels/.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"});
+        z.push_back({"word/document.xml", "<w:document " + W + "><w:body><w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"18\" w:space=\"1\" w:color=\"auto\"/></w:pBdr></w:pPr>"
+            "<w:r><w:t>INVOICE</w:t></w:r></w:p><w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"6\"/></w:pBdr></w:pPr></w:p><w:p><w:r><w:t>z</w:t></w:r></w:p></w:body></w:document>"});
+        ImportResult r = importDocx(zipWrite(z));
+        CHECK(r.ok && r.doc.blocks.size() == 3);
+        CHECK(r.doc.blocks[0].pf.ruleBottom == BorderLine{18, 0} && r.doc.blocks[0].pf.ruleColor < 0);
+        CHECK(r.doc.blocks[1].kind == BlockKind::Separator && !r.doc.blocks[2].pf.ruleBottom.on());
+    }
+}
+
+// Cells pasted from Excel and Word bring their borders: inline styles and the class rules of a <style> block.
+TEST(html_cell_borders) {
+    ImportResult r = importHtml(
+        "<html><head><style><!--td {border:none; padding:0}\n.xl65 {border:.5pt solid windowtext; background:#D9E2F3}\n"
+        ".xl66 {border-top:1.5pt solid #C00000; border-bottom:2.25pt double windowtext}\n--></style></head><body>"
+        "<table><tr><td class=xl65>a</td><td>b</td></tr><tr><td class=\"xl66\">c</td>"
+        "<td style='border:solid windowtext 1.0pt;border-left:none'>d</td></tr></table>"
+        "<p style=\"border-bottom:2.25pt solid #000\">Заголовок</p>"
+        "<div style='border:none;border-bottom:solid windowtext 1.5pt;padding:0cm 0cm 1.0pt 0cm'><p style='border:none'>Word</p></div></body></html>");
+    const auto& b = r.doc.blocks;
+    CHECK(r.ok && b.size() >= 6 && b[0].cell.in());
+    CHECK(b[0].cell.plainBorders() && b[0].cell.shade == 0xD9E2F3);                                   // .5pt solid on every side
+    CHECK(!b[1].cell.bT.on() && !b[1].cell.bL.on() && !b[1].cell.bB.on() && !b[1].cell.bR.on());      // td {border:none}
+    CHECK(b[2].cell.bT == BorderLine{12, 0} && b[2].cell.bB == BorderLine{6, 1} && !b[2].cell.bL.on() && b[2].cell.bColor == 0xC00000);
+    CHECK(b[3].cell.bT == BorderLine{8, 0} && !b[3].cell.bL.on() && b[3].cell.bR == BorderLine{8, 0});
+    CHECK(b[4].text == u"Заголовок" && b[4].pf.ruleBottom == BorderLine{18, 0});
+    CHECK(b[5].text == u"Word" && b[5].pf.ruleBottom == BorderLine{12, 0} && !b[5].pf.ruleTop.on());
+    // a table that names no borders keeps thin lines; border="0" means none
+    ImportResult plain = importHtml("<table><tr><td>a</td></tr></table>");
+    CHECK(plain.doc.blocks[0].cell.plainBorders());
+    ImportResult zero = importHtml("<table border=0><tr><td>a</td></tr></table>");
+    CHECK(!zero.doc.blocks[0].cell.bT.on() && !zero.doc.blocks[0].cell.bR.on());
+}

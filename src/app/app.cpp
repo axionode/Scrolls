@@ -378,6 +378,21 @@ void App::runListsToDash() {
 
 // ---------------------------------------------------------------- commands
 
+MenuItem App::tableBordersMenu(bool enabled) {
+    MenuItem tb;
+    tb.text = tr(S::CmdTblBorders);
+    tb.icon = Icon::Grid;
+    tb.disabled = !enabled;
+    static const S names[] = {S::BordersAll, S::BordersNone, S::BordersOuter, S::BordersOuterThick, S::BordersBelowThick};
+    for (int i = 0; i < 5; ++i) {
+        MenuItem m;
+        m.text = tr(names[i]);
+        m.cmd = CmdTblBorderBase + i;
+        tb.sub.push_back(m);
+    }
+    return tb;
+}
+
 void App::runCommand(int cmd) {
     OpenDoc* d = active();
     if (cmd >= CmdRecentBase) {
@@ -386,6 +401,14 @@ void App::runCommand(int cmd) {
         return;
     }
     if (d && d->book && d->sheetUi && sheetCommand(*d, cmd)) return;   // spreadsheet mode (ADR-0026)
+    if (cmd >= CmdRuleBase && cmd < CmdRuleBase + 6) {
+        if (d) d->view.setParaRule(cmd - CmdRuleBase);
+        return;
+    }
+    if (cmd >= CmdTblBorderBase && cmd < CmdTblBorderBase + 5) {
+        if (d) d->view.tableBorders((editor::DocView::BorderSet)(cmd - CmdTblBorderBase));
+        return;
+    }
     if (cmd >= CmdLineSpacingBase && cmd < CmdLineSpacingBase + (int)std::size(kLineSpacings)) {
         if (d) d->view.setLineSpacing(kLineSpacings[cmd - CmdLineSpacingBase]);
         return;
@@ -630,6 +653,13 @@ std::vector<MenuItem> App::menuItems(int menu) {
                 }
                 v.push_back(ls);
                 v.push_back(item(S::CmdParagraph, CmdFmtParagraph, Icon::None, nullptr, canEdit));
+                // a line under a heading or above a total (ADR-0028)
+                MenuItem rule = item(S::CmdRule, CmdNone, Icon::Minus, nullptr, canEdit);
+                static const S rules[] = {S::RuleBelowThin, S::RuleBelowThick, S::RuleBelowDouble, S::RuleAboveThin, S::RuleAboveThick, S::RuleNone};
+                for (int i = 0; i < 6; ++i) rule.sub.push_back(item(rules[i], CmdRuleBase + i, Icon::None, nullptr));
+                v.push_back(rule);
+                OpenDoc* od = active();
+                v.push_back(tableBordersMenu(canEdit && od && od->view.inTable()));
             }
             v.push_back(MenuItem::sep());
             v.push_back(item(S::CmdPageSetup, CmdFmtPageSetup, Icon::None, nullptr, canEdit));

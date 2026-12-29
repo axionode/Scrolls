@@ -547,3 +547,33 @@ TEST(list_labels_numbering) {
     CHECK(utf8Of(l[0]) == "1." && utf8Of(l[1]) == "a)" && utf8Of(l[2]) == "b)" && utf8Of(l[3]) == "2.");
     CHECK(utf8Of(numberLabel(ListKind::UpperRoman, 14, 0)) == "XIV.");
 }
+
+// ADR-0028: the line under a heading stays with its text. Enter at its end leaves the new line without one.
+TEST(paragraph_rule_and_enter) {
+    Document d;
+    Block h = d.makeParagraph(u"INVOICE");
+    h.pf.ruleBottom = {18, 0};
+    h.pf.ruleColor = 0x333333;
+    d.blocks.push_back(h);
+    for (auto& b : d.blocks) normalizeRuns(b);
+    editSplitParagraph(d, Sel(Pos{0, 7}));
+    CHECK(d.blocks.size() == 2 && d.blocks[0].pf.ruleBottom == BorderLine{18, 0} && !d.blocks[1].pf.ruleBottom.on() && d.blocks[1].pf.ruleColor < 0);
+    // Enter before the text pushes it down with its line; the empty line above has none
+    editSplitParagraph(d, Sel(Pos{0, 0}));
+    CHECK(d.blocks.size() == 3 && !d.blocks[0].pf.ruleBottom.on() && d.blocks[1].pf.ruleBottom == BorderLine{18, 0});
+    // in the middle both halves keep it: they share one line, drawn under the second
+    editSplitParagraph(d, Sel(Pos{1, 3}));
+    CHECK(d.blocks[1].pf.ruleBottom == d.blocks[2].pf.ruleBottom && d.blocks[2].pf.ruleBottom.on());
+    // the session keeps lines and cell borders
+    d.blocks[0].cell = {};
+    Block c = d.makeParagraph(u"cell");
+    c.cell = {1, 0, 0, 1, 0, 2000, -1, false};
+    c.cell.bT = {};
+    c.cell.bB = {12, 1};
+    c.cell.bColor = 0x00FF00;
+    d.blocks.push_back(c);
+    std::vector<Block> back;
+    CHECK(blocksFromJson(blocksToJson(d.blocks, nullptr), back, nullptr));
+    CHECK(back.size() == d.blocks.size() && back[1].pf.ruleBottom == BorderLine{18, 0} && back[1].pf.ruleColor == 0x333333);
+    CHECK(!back.back().cell.bT.on() && back.back().cell.bB == BorderLine{12, 1} && back.back().cell.bL == kThinLine && back.back().cell.bColor == 0x00FF00);
+}

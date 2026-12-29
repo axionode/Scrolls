@@ -86,6 +86,12 @@ public:
     void strokeRound(const Rect& r, float radius, Color c, float width = 1.0f);
     void gradientRound(const Rect& r, float radius, Color top, Color bottom);
     void line(float x1, float y1, float x2, float y2, Color c, float width = 1.0f);
+    // A straight horizontal or vertical rule that lands on whole device pixels: every such line has the same weight
+    // wherever it is and at any zoom, and two rules along one edge fall on the same pixels (ADR-0028).
+    // kind: 0 solid, 1 double, 2 dashed, 3 dotted. snap = false keeps the exact size (PDF, print).
+    void rule(float x1, float y1, float x2, float y2, Color c, float width = 1.0f, int kind = 0, bool snap = true);
+    // the rectangle moved to whole device pixels under the current transform
+    Rect snapped(const Rect& r) const;
     void circle(float cx, float cy, float radius, Color c);
     void ring(float cx, float cy, float radius, Color c, float width);
     void arc(float cx, float cy, float radius, float a0, float a1, Color c, float width, bool roundCaps = false);

@@ -591,6 +591,7 @@ void App::drawEditor(const Rect& area) {
             add(S::TblDelRow, CmdTableDelRow, Icon::Minus, nullptr);
             add(S::TblDelCol, CmdTableDelCol, Icon::Minus, nullptr);
             add(S::TblDelete, CmdTableDelete, Icon::Trash, nullptr);
+            items.push_back(tableBordersMenu(true));
             items.push_back(MenuItem::sep());
         }
         add(S::CmdCut, CmdCutSel, Icon::None, L"Ctrl+X");

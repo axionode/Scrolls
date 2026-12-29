@@ -101,6 +101,7 @@ TableOut collectTable(const Document& d, size_t start, int32_t contentW) {
             c.span = std::max(1, (int)cr.span);
             c.vmerge = cr.vmerge;
             c.shade = cr.shade;
+            c.ref = cr;
             while (k < e && d.blocks[k].cell.row == r && d.blocks[k].cell.col == cr.col) c.blocks.push_back(k++);
             row.cells.push_back(std::move(c));
         }

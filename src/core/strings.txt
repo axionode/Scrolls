@@ -67,6 +67,21 @@ CmdZoom|Zoom|Масштаб
 CmdTheme|Sheet theme|Тема листа
 TipThemeToggle|Sheet theme: light or dark. Only colours and the background change, fonts and layout stay|Тема листа: светлая или тёмная. Меняются только цвета и фон, шрифты и разметка остаются
 TipMore|More tools|Остальные инструменты
+CmdRule|Line by the paragraph|Черта у абзаца
+RuleBelowThin|Below: thin|Снизу тонкая
+RuleBelowThick|Below: bold|Снизу жирная
+RuleBelowDouble|Below: double|Снизу двойная
+RuleAboveThin|Above: thin|Сверху тонкая
+RuleAboveThick|Above: bold|Сверху жирная
+RuleNone|No line|Без черты
+CmdTblBorders|Table borders|Границы таблицы
+BordersAll|All lines|Все линии
+BordersNone|No lines|Без линий
+BordersOuter|Outside only|Только снаружи
+BordersOuterThick|Bold frame outside|Жирная рамка снаружи
+BordersBelowThick|Bold line below|Жирная линия снизу
+BordersBelowDouble|Double line below|Двойная линия снизу
+TipSheetBorders|Borders of the selected cells|Границы выделенных ячеек
 CmdLanguage|Interface language|Язык интерфейса
 LangEnglish|English|English
 LangRussian|Русский|Русский

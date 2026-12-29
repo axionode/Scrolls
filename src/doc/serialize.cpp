@@ -204,6 +204,9 @@ Value blockToJson(const Block& b) {
         if (b.pf.keepNext >= 0) p.set("kn", Value::num(b.pf.keepNext));
         if (b.pf.keepLines >= 0) p.set("kl", Value::num(b.pf.keepLines));
         if (b.pf.pageBreakBefore >= 0) p.set("pb", Value::num(b.pf.pageBreakBefore));
+        if (b.pf.ruleTop.on()) p.set("rt", Value::num(b.pf.ruleTop.w + 256 * b.pf.ruleTop.kind));
+        if (b.pf.ruleBottom.on()) p.set("rb", Value::num(b.pf.ruleBottom.w + 256 * b.pf.ruleBottom.kind));
+        if (b.pf.ruleColor >= 0) p.set("rc", Value::num((double)b.pf.ruleColor));
         if (!b.pf.tabs.empty()) {
             Value tabs = Value::arr();
             for (auto& t : b.pf.tabs) {
@@ -233,6 +236,12 @@ Value blockToJson(const Block& b) {
         if (b.cell.width) c.set("w", Value::num(b.cell.width));
         if (b.cell.shade >= 0) c.set("sh", Value::num((double)b.cell.shade));
         if (b.cell.header) c.set("h", Value::num(1));
+        if (!b.cell.plainBorders()) {
+            Value bd = Value::arr();
+            for (const BorderLine* r : {&b.cell.bT, &b.cell.bL, &b.cell.bB, &b.cell.bR}) bd.push(Value::num(r->w + 256 * r->kind));
+            c.set("bd", bd);
+            if (b.cell.bColor >= 0) c.set("bc", Value::num((double)b.cell.bColor));
+        }
         o.set("cell", c);
     }
     return o;
@@ -253,6 +262,11 @@ bool blockFromJson(const Value& o, Block& b) {
         b.cell.width = (int32_t)c->getNum("w", 0);
         b.cell.shade = (int64_t)c->getNum("sh", -1);
         b.cell.header = c->getNum("h", 0) != 0;
+        if (const Value* bd = c->get("bd"); bd && bd->a.size() == 4) {
+            BorderLine* to[4] = {&b.cell.bT, &b.cell.bL, &b.cell.bB, &b.cell.bR};
+            for (int k = 0; k < 4; ++k) { int v = (int)bd->a[(size_t)k].n; *to[k] = BorderLine{(uint8_t)(v & 255), (uint8_t)((v >> 8) & 3)}; }
+            b.cell.bColor = (int64_t)c->getNum("bc", -1);
+        }
     }
     if (const Value* p = o.get("props")) sectionFromJson(*p, b.sect);
     if (b.kind != BlockKind::Paragraph) return true;
@@ -279,6 +293,10 @@ bool blockFromJson(const Value& o, Block& b) {
         b.pf.keepNext = (int8_t)p->getNum("kn", -1);
         b.pf.keepLines = (int8_t)p->getNum("kl", -1);
         b.pf.pageBreakBefore = (int8_t)p->getNum("pb", -1);
+        auto rule = [&](const char* k) { int v = (int)p->getNum(k, 0); return BorderLine{(uint8_t)(v & 255), (uint8_t)((v >> 8) & 3)}; };
+        b.pf.ruleTop = rule("rt");
+        b.pf.ruleBottom = rule("rb");
+        b.pf.ruleColor = (int64_t)p->getNum("rc", -1);
         if (const Value* tabs = p->get("tabs"))
             for (auto& x : tabs->a)
                 if (x.a.size() == 2) b.pf.tabs.push_back({(int32_t)x.a[0].n, (int8_t)x.a[1].n});

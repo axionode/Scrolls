@@ -109,7 +109,7 @@ Bytes zipWrite(const std::vector<ZipEntry>& entries);
 std::string xmlEscape(const std::string& s);
 
 // Tables for writers (ADR-0004): rows of cells, each cell with its paragraph block indices.
-struct TableCellOut { int col = 0, span = 1; int8_t vmerge = 0; int64_t shade = -1; std::vector<size_t> blocks; int rowspan = 1; };
+struct TableCellOut { int col = 0, span = 1; int8_t vmerge = 0; int64_t shade = -1; std::vector<size_t> blocks; int rowspan = 1; doc::CellRef ref; };
 struct TableRowOut { bool header = false; std::vector<TableCellOut> cells; };
 struct TableOut { size_t end = 0; int cols = 1; std::vector<int32_t> grid; std::vector<TableRowOut> rows; };
 TableOut collectTable(const doc::Document& d, size_t start, int32_t contentW);   // start: first block of a table

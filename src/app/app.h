@@ -100,6 +100,8 @@ enum Cmd : int {
     CmdLineSpacingBase = 240,  // + index in kLineSpacings
     CmdInsertSoftHyphen = 250, CmdInsertNbHyphen, CmdInsertNbSpace,
     CmdViewThemeClassic = 256, CmdViewThemeCustom,
+    CmdRuleBase = 260,         // + 0 below thin, 1 below bold, 2 below double, 3 above thin, 4 above bold, 5 none
+    CmdTblBorderBase = 270,    // + DocView::BorderSet
     CmdRecentBase = 1000,      // + index in the recent list
 };
 
@@ -205,6 +207,7 @@ private:
     void handleShortcuts();
     void handleMenus();
     std::vector<ui::MenuItem> menuItems(int menu);
+    ui::MenuItem tableBordersMenu(bool enabled);   // Format menu and the table's context menu
     std::vector<std::wstring> pickOpen();
     void reloadRecent();
     void reloadUnclosed();

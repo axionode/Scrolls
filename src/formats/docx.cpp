@@ -163,6 +163,40 @@ struct RProps {
     }
 };
 
+// One border line of WordprocessingML (w:top, w:bottom, w:insideH...): val, sz in eighths of a point, colour.
+struct Bdr {
+    bool set = false;       // the element is there (a "nil" one is set and has no line)
+    BorderLine line;
+    int64_t color = -1;
+};
+Bdr parseBdr(const pugi::xml_node& n) {
+    Bdr b;
+    if (!n) return b;
+    b.set = true;
+    std::string v = attrS(n, "val");
+    if (v.empty() || v == "nil" || v == "none") return b;
+    int sz = std::clamp(attrI(n, "sz", 4), 2, 96);
+    uint8_t kind = 0;
+    if (v == "double" || v == "triple" || v.find("thinThick") == 0 || v.find("thickThin") == 0) kind = 1;
+    else if (v == "dotted") kind = 3;
+    else if (v.find("dash") != std::string::npos || v.find("dot") == 0) kind = 2;
+    b.line = {(uint8_t)sz, kind};
+    b.color = hexColor(attr(n, "color"));
+    return b;
+}
+// the borders of a table or of a table style: top, left, bottom, right, insideH, insideV
+struct TblBorders {
+    Bdr s[6];
+    void parse(const pugi::xml_node& n) {
+        if (!n) return;
+        static const char* names[6][2] = {{"top", "top"}, {"left", "start"}, {"bottom", "bottom"}, {"right", "end"}, {"insideH", "insideH"}, {"insideV", "insideV"}};
+        for (int k = 0; k < 6; ++k)
+            for (const char* nm : names[k])
+                if (pugi::xml_node c = child(n, nm)) { s[k] = parseBdr(c); break; }
+    }
+    void over(const TblBorders& o) { for (int k = 0; k < 6; ++k) if (o.s[k].set) s[k] = o.s[k]; }
+};
+
 struct PProps {
     Align jc = Align::Unset;
     int32_t indL = kUnset, indR = kUnset, first = kUnset, before = kUnset, after = kUnset;
@@ -172,6 +206,7 @@ struct PProps {
     int8_t ctx = -1;                // contextualSpacing: no space between paragraphs of the same style
     int32_t numId = kUnset, ilvl = kUnset;
     int8_t border = -1;             // bottom border -> separator kind
+    Bdr bTop, bBottom;              // the line above and below the paragraph
     int32_t outline = kUnset;
     std::vector<TabStop> tabs;
     bool hasTabs = false;
@@ -191,6 +226,8 @@ struct PProps {
         if (o.numId != kUnset) numId = o.numId;
         if (o.ilvl != kUnset) ilvl = o.ilvl;
         if (o.border >= 0) border = o.border;
+        if (o.bTop.set) bTop = o.bTop;
+        if (o.bBottom.set) bBottom = o.bBottom;
         if (o.outline != kUnset) outline = o.outline;
         if (o.hasTabs) { tabs = o.tabs; hasTabs = true; }
     }
@@ -283,6 +320,8 @@ void parsePPr(const pugi::xml_node& pp, PProps& p) {
             } else if (b) {
                 p.border = -1;
             }
+            if (pugi::xml_node t = child(c, "top")) p.bTop = parseBdr(t);
+            if (b) p.bBottom = parseBdr(b);
         } else if (!strcmp(n, "tabs")) {
             p.hasTabs = true;
             p.tabs.clear();
@@ -303,6 +342,7 @@ struct StyleInfo {
     std::string type, name, basedOn;
     RProps r;
     PProps p;
+    TblBorders tbl;                 // table styles
     bool isDefault = false;
 };
 
@@ -317,7 +357,7 @@ struct Reader {
     std::string mainPart;
     std::map<std::string, Rel> rels;            // of the part being read
     std::map<std::string, StyleInfo> styles;
-    std::string defaultParaStyle;
+    std::string defaultParaStyle, defaultTableStyle;
     RProps defR;
     PProps defP;
     std::string themeMinor, themeMajor;
@@ -378,9 +418,11 @@ struct Reader {
             si.basedOn = attrS(child(s, "basedOn"), "val");
             parseRPr(child(s, "rPr"), si.r);
             parsePPr(child(s, "pPr"), si.p);
+            si.tbl.parse(child(child(s, "tblPr"), "tblBorders"));
             si.isDefault = attrS(s, "default") == "1" || attrS(s, "default") == "true" || attrS(s, "default") == "on";
             std::string id = attrS(s, "styleId");
             if (si.type == "paragraph" && si.isDefault) defaultParaStyle = id;
+            if (si.type == "table" && si.isDefault) defaultTableStyle = id;
             styles[id] = si;
         }
     }
@@ -508,6 +550,9 @@ struct Reader {
         if (kn != sd.keepNext) pf.keepNext = kn;
         if (e.keepLines == 1) pf.keepLines = 1;
         if (e.pbb == 1) pf.pageBreakBefore = 1;
+        pf.ruleTop = e.bTop.line;
+        pf.ruleBottom = e.bBottom.line;
+        pf.ruleColor = e.bBottom.line.on() ? e.bBottom.color : e.bTop.color;
         if (e.hasTabs) {
             int32_t ind = e.indL == kUnset ? 0 : e.indL;
             for (auto t : e.tabs) { t.pos = std::max(0, t.pos - ind); pf.tabs.push_back(t); }
@@ -1120,10 +1165,34 @@ struct Reader {
         std::vector<int32_t> grid;
         for (pugi::xml_node gc = child(t, "tblGrid").first_child(); gc; gc = gc.next_sibling())
             if (is(gc, "gridCol")) grid.push_back(std::max(0, attrI(gc, "w", 0)));
+        // The lines of the table (ADR-0028): its style, then its own tblBorders, then every cell's tcBorders.
+        // A table that names none has none, as in Word.
+        TblBorders tb;
+        {
+            pugi::xml_node tpr = child(t, "tblPr");
+            std::string sid = attrS(child(tpr, "tblStyle"), "val");
+            if (sid.empty()) sid = defaultTableStyle;
+            std::vector<const StyleInfo*> chain;
+            for (int guard = 0; guard < 12 && !sid.empty(); ++guard) {
+                auto it = styles.find(sid);
+                if (it == styles.end()) break;
+                chain.push_back(&it->second);
+                sid = it->second.basedOn;
+            }
+            for (auto it = chain.rbegin(); it != chain.rend(); ++it) tb.over((*it)->tbl);
+            TblBorders own;
+            own.parse(child(tpr, "tblBorders"));
+            tb.over(own);
+        }
+        int rows = 0;
+        for (pugi::xml_node tr = t.first_child(); tr; tr = tr.next_sibling()) rows += is(tr, "tr");
         uint16_t r = 0;
         for (pugi::xml_node tr = t.first_child(); tr; tr = tr.next_sibling()) {
             if (!is(tr, "tr")) continue;
             bool header = onoff(child(child(tr, "trPr"), "tblHeader")) == 1;
+            int cellsInRow = 0, cellNo = 0;
+            for (pugi::xml_node tc = tr.first_child(); tc; tc = tc.next_sibling())
+                cellsInRow += is(tc, "tc") || (is(tc, "sdt") && child(child(tc, "sdtContent"), "tc"));
             int gridBefore = attrI(child(child(tr, "trPr"), "gridBefore"), "val", 0);
             uint16_t col = (uint16_t)std::max(0, gridBefore);
             for (pugi::xml_node tc = tr.first_child(); tc; tc = tc.next_sibling()) {
@@ -1143,6 +1212,20 @@ struct Reader {
                     int64_t f = hexColor(attr(shd, "fill"));
                     if (f >= 0 && f != 0xFFFFFF) shade = f;
                 }
+                CellRef ref{tid, r, col, (uint16_t)span, vmerge, std::max(0, width), shade, header};
+                {
+                    TblBorders own;
+                    own.parse(child(pr, "tcBorders"));
+                    ++cellNo;
+                    // a side on the edge of the table takes the outer line, any other the inside one
+                    int from[4] = {r == 0 ? 0 : 4, cellNo == 1 ? 1 : 5, r + 1 == rows ? 2 : 4, cellNo == cellsInRow ? 3 : 5};
+                    BorderLine* to[4] = {&ref.bT, &ref.bL, &ref.bB, &ref.bR};
+                    for (int k = 0; k < 4; ++k) {
+                        const Bdr& b = own.s[k].set ? own.s[k] : tb.s[from[k]];
+                        *to[k] = b.line;
+                        if (b.line.on() && b.color >= 0 && b.color != 0 && ref.bColor < 0) ref.bColor = b.color;
+                    }
+                }
                 std::vector<Block>* keep = out;
                 std::vector<Block> tmp;
                 out = &tmp;
@@ -1151,13 +1234,13 @@ struct Reader {
                 bool any = false;
                 for (auto& b : tmp) {
                     if (!b.isText()) continue;
-                    b.cell = {tid, r, col, (uint16_t)span, vmerge, std::max(0, width), shade, header};
+                    b.cell = ref;
                     out->push_back(std::move(b));
                     any = true;
                 }
                 if (!any) {
                     Block b;
-                    b.cell = {tid, r, col, (uint16_t)span, vmerge, std::max(0, width), shade, header};
+                    b.cell = ref;
                     out->push_back(b);
                 }
                 col = (uint16_t)(col + span);
@@ -1728,6 +1811,14 @@ struct Writer {
         return nd.numId;
     }
 
+    // the attributes of one border line: w:val, w:sz in eighths of a point, w:color
+    std::string bdrAttrs(const BorderLine& l, int64_t color, int space) const {
+        if (!l.on()) return "w:val=\"nil\"";
+        static const char* kinds[] = {"single", "double", "dashed", "dotted"};
+        return std::string("w:val=\"") + kinds[l.kind & 3] + "\" w:sz=\"" + std::to_string(l.w) + "\" w:space=\"" + std::to_string(space) +
+               "\" w:color=\"" + (color >= 0 ? hex6((uint32_t)color) : hex6(outColor(pr.text))) + "\"";
+    }
+
     void paragraph(const Block& b, const std::string& extraPPr = std::string()) {
         std::string pp;
         const ParaFmt& f = b.pf;
@@ -1739,6 +1830,12 @@ struct Writer {
         if (f.pageBreakBefore == 1) pp += "<w:pageBreakBefore/>";
         bool list = b.list.kind != ListKind::None;
         if (list) pp += "<w:numPr><w:ilvl w:val=\"" + std::to_string(b.list.level) + "\"/><w:numId w:val=\"" + std::to_string(listNum(b.list)) + "\"/></w:numPr>";
+        if (f.ruleTop.on() || f.ruleBottom.on()) {
+            pp += "<w:pBdr>";
+            if (f.ruleTop.on()) pp += "<w:top " + bdrAttrs(f.ruleTop, f.ruleColor, 1) + "/>";
+            if (f.ruleBottom.on()) pp += "<w:bottom " + bdrAttrs(f.ruleBottom, f.ruleColor, 1) + "/>";
+            pp += "</w:pBdr>";
+        }
         if (!f.tabs.empty()) {
             int32_t base = resolvePara(pr, b).indentL;
             pp += "<w:tabs>";
@@ -1907,6 +2004,9 @@ struct Writer {
                 if (c.span > 1) body += "<w:gridSpan w:val=\"" + std::to_string(c.span) + "\"/>";
                 if (c.vmerge == 1) body += "<w:vMerge w:val=\"restart\"/>";
                 else if (c.vmerge == 2) body += "<w:vMerge/>";
+                if (!c.ref.plainBorders())
+                    body += "<w:tcBorders><w:top " + bdrAttrs(c.ref.bT, c.ref.bColor, 0) + "/><w:left " + bdrAttrs(c.ref.bL, c.ref.bColor, 0) + "/><w:bottom " +
+                            bdrAttrs(c.ref.bB, c.ref.bColor, 0) + "/><w:right " + bdrAttrs(c.ref.bR, c.ref.bColor, 0) + "/></w:tcBorders>";
                 if (c.shade >= 0) body += "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"" + hex6((uint32_t)c.shade) + "\"/>";
                 body += "</w:tcPr>";
                 for (size_t k : c.blocks) paragraph(d.blocks[k]);

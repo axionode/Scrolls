@@ -4,6 +4,7 @@
 // tables, pictures, conditional formats) is reported, so the app can warn before such a file is overwritten.
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,20 @@
 namespace sc::sheet {
 
 constexpr int kMaxRows = 1048576, kMaxCols = 16384;
+
+// One side of a cell border (ADR-0028). kind is an index into borderNames(): 0 none, 1 thin, 2 medium, 3 thick,
+// 4 double, 5 hair, 6 dashed, 7 dotted, 8 mediumDashed and the dash-dot kinds after it.
+struct Side {
+    uint8_t kind = 0;
+    int64_t color = -1;          // 0xRRGGBB or -1 (automatic: black)
+    bool on() const { return kind != 0; }
+    bool operator==(const Side&) const = default;
+};
+constexpr int kBorderKinds = 14;
+const char* borderName(int kind);                 // the XLSX name of a kind, "" for 0
+int borderKind(const char* name);                 // 0 for an unknown name
+int borderPx(int kind);                           // 1, 2 or 3 screen pixels at zoom 1
+int borderPattern(int kind);                      // 0 solid, 1 double, 2 dashed, 3 dotted
 
 struct Style {
     bool bold = false, italic = false, underline = false, strike = false, wrap = false;
@@ -23,11 +38,9 @@ struct Style {
     std::string font;            // empty = default
     int numFmt = 0;              // built-in id (0 General, 2 "0.00", 14 date...) or >= 164 custom
     std::string fmtCode;         // the code for custom formats
-    bool operator==(const Style& o) const {
-        return bold == o.bold && italic == o.italic && underline == o.underline && strike == o.strike && wrap == o.wrap && align == o.align &&
-               valign == o.valign && fill == o.fill && color == o.color && size == o.size && font == o.font && numFmt == o.numFmt &&
-               fmtCode == o.fmtCode;
-    }
+    Side bL, bR, bT, bB;         // the cell's borders: left, right, top, bottom
+    bool anyBorder() const { return bL.on() || bR.on() || bT.on() || bB.on(); }
+    bool operator==(const Style&) const = default;
 };
 
 enum class VType : uint8_t { Empty, Num, Str, Bool, Err };
@@ -55,6 +68,7 @@ struct Sheet {
     std::map<uint64_t, Cell> cells;        // row-major order
     std::map<int, float> colW;             // width in characters (Excel units)
     std::map<int, float> rowH;             // height in points
+    std::set<int> autoRows;                // rows of rowH whose height follows the text (not set by hand)
     float defColW = 8.43f, defRowH = 15.0f;
     std::vector<Range> merges;
     int freezeRows = 0, freezeCols = 0;

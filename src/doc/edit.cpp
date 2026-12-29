@@ -543,6 +543,9 @@ Change editSplitParagraph(Document& d, const Sel& sel, const Profile* prof) {
         tail.style = StyleId::Normal;
         tail.runs.clear();
     }
+    // a line above or below the paragraph stays with its text: the empty line Enter makes has none (ADR-0028)
+    if (tail.text.empty()) { tail.pf.ruleTop = tail.pf.ruleBottom = {}; tail.pf.ruleColor = -1; }
+    else if (b.text.empty()) { b.pf.ruleTop = b.pf.ruleBottom = {}; b.pf.ruleColor = -1; }
     s.blocks.insert(s.blocks.begin() + p.block + 1, std::move(tail));
     return finish(d, s, removed, sel, {p.block + 1, 0}, ChangeKind::Other);
 }

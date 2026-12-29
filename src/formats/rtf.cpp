@@ -68,10 +68,25 @@ struct PictState {
     int32_t goalW = 0, goalH = 0, scaleX = 100, scaleY = 100, pxW = 0, pxH = 0;
 };
 
+// One border of RTF (ADR-0028): \brdrs, \brdrdb, \brdrdash, \brdrdot, \brdrth, \brdrnone; \brdrwN in twips; \brdrcfN.
+struct RtfBorder {
+    bool set = false;
+    int kind = -1;        // -1 no line, else as BorderLine::kind
+    int w = 10;           // twips
+    int cf = 0;
+    bool thick = false;
+    BorderLine line() const {
+        if (!set || kind < 0) return {};
+        return {(uint8_t)std::clamp(w * (thick ? 2 : 1) * 8 / 20, 2, 96), (uint8_t)kind};
+    }
+};
+struct CellBorders { RtfBorder s[4]; };   // top, left, bottom, right
+
 struct RowDef {
     std::vector<int32_t> cellx;
     std::vector<int8_t> vmerge;
     std::vector<int64_t> shade;
+    std::vector<CellBorders> borders;
     bool header = false;
 };
 
@@ -270,6 +285,9 @@ private:
             b.pf.indentL = b.pf.firstLine = kUnset;
         }
         normalizeRuns(b);
+        b.pf.ruleTop = pBdr_[0].line();
+        b.pf.ruleBottom = pBdr_[1].line();
+        if (const RtfBorder& cb = pBdr_[1].line().on() ? pBdr_[1] : pBdr_[0]; cb.line().on() && cb.cf > 0 && colorAt(cb.cf) > 0) b.pf.ruleColor = colorAt(cb.cf);
         if (border_ >= 0 && b.length() == 0 && !intbl_) {
             Block sep;
             sep.kind = BlockKind::Separator;
@@ -299,6 +317,13 @@ private:
         if (cellParas_.empty()) { startPara(); Block e = std::move(cur_); hasCur_ = false; e.id = d_->newId(); cellParas_.push_back(e); }
         for (auto& b : cellParas_) {
             b.cell = {tableId_, (uint16_t)row_, (uint16_t)col, 1, vm, std::max(0, right - left), sh, rowDef_.header};
+            // a cell has the lines its row definition names, and no others
+            CellBorders cb = cellIdx_ < (int)rowDef_.borders.size() ? rowDef_.borders[(size_t)cellIdx_] : CellBorders{};
+            BorderLine* to[4] = {&b.cell.bT, &b.cell.bL, &b.cell.bB, &b.cell.bR};
+            for (int q = 0; q < 4; ++q) {
+                *to[q] = cb.s[q].line();
+                if (to[q]->on() && cb.s[q].cf > 0 && colorAt(cb.s[q].cf) > 0 && b.cell.bColor < 0) b.cell.bColor = colorAt(cb.s[q].cf);
+            }
             d_->blocks.push_back(std::move(b));
         }
         cellParas_.clear();
@@ -657,7 +682,27 @@ private:
             intbl_ = false;
             border_ = -1;
             inBorderB_ = false;
+            pBdr_[0] = pBdr_[1] = {};
+            bdrTo_ = nullptr;
             return;
+        }
+        // borders (ADR-0028): a word names the side, the words after it describe its line
+        if (w.size() >= 5 && (w.compare(0, 4, "brdr") == 0 || w.compare(0, 6, "clbrdr") == 0 || w == "box")) {
+            RtfBorder* side = w == "brdrt" ? &pBdr_[0] : w == "brdrb" ? &pBdr_[1] : w == "clbrdrt" ? &cBdr_.s[0] : w == "clbrdrl" ? &cBdr_.s[1] :
+                              w == "clbrdrb" ? &cBdr_.s[2] : w == "clbrdrr" ? &cBdr_.s[3] : nullptr;
+            if (side) { *side = {}; side->set = true; bdrTo_ = side; }
+            else if (w == "brdrl" || w == "brdrr" || w == "box" || w == "brdrbtw" || w == "brdrbar") bdrTo_ = nullptr;
+            else if (bdrTo_) {
+                if (w == "brdrs" || w == "brdrhair") bdrTo_->kind = 0;
+                else if (w == "brdrth") { bdrTo_->kind = 0; bdrTo_->thick = true; }
+                else if (w == "brdrdb") bdrTo_->kind = 1;
+                else if (w.compare(0, 8, "brdrdash") == 0) bdrTo_->kind = 2;
+                else if (w == "brdrdot") bdrTo_->kind = 3;
+                else if (w == "brdrnone" || w == "brdrnil") bdrTo_->kind = -1;
+                else if (w == "brdrw") bdrTo_->w = std::max(1, n);
+                else if (w == "brdrcf") bdrTo_->cf = n;
+            }
+            if (w.compare(0, 6, "clbrdr") == 0) return;
         }
         if (w == "brdrb") { inBorderB_ = true; border_ = 0; return; }
         if (w == "brdrt" || w == "brdrl" || w == "brdrr" || w == "box") { inBorderB_ = false; return; }
@@ -695,8 +740,15 @@ private:
         if (w == "pnlvlblt") { curLs_ = curLs_ ? curLs_ : 9001; curNfc_ = 23; return; }
         if (w == "pnlvlbody" || w == "pndec") { if (!curLs_) curLs_ = 9002; curNfc_ = 0; return; }
         // tables
-        if (w == "trowd") { rowDef_ = {}; return; }
-        if (w == "cellx") { rowDef_.cellx.push_back(n); rowDef_.vmerge.resize(rowDef_.cellx.size(), 0); rowDef_.shade.resize(rowDef_.cellx.size(), -1); applyCellPending(); return; }
+        if (w == "trowd") { rowDef_ = {}; cBdr_ = {}; bdrTo_ = nullptr; return; }
+        if (w == "cellx") {
+            rowDef_.cellx.push_back(n); rowDef_.vmerge.resize(rowDef_.cellx.size(), 0); rowDef_.shade.resize(rowDef_.cellx.size(), -1);
+            rowDef_.borders.push_back(cBdr_);
+            cBdr_ = {};
+            bdrTo_ = nullptr;
+            applyCellPending();
+            return;
+        }
         if (w == "clvmgf") { pendVm_ = 1; return; }
         if (w == "clvmrg") { pendVm_ = 2; return; }
         if (w == "clcbpat") { pendShade_ = n; return; }
@@ -740,6 +792,9 @@ private:
     int listIdNow_ = 0, levelCount_ = 0, levelNfc_ = -1, overrideList_ = 0;
     int border_ = -1;
     bool inBorderB_ = false;
+    RtfBorder pBdr_[2];              // the paragraph's line above and below
+    CellBorders cBdr_;               // the lines of the cell being defined
+    RtfBorder* bdrTo_ = nullptr;     // the side the border words describe now
     int8_t pendVm_ = 0;
     int pendShade_ = -1;
 
@@ -1029,6 +1084,14 @@ private:
         return o;
     }
 
+    // the words of one border line: kind, width in twips, colour
+    std::string bdr(const BorderLine& l, int64_t color) {
+        static const char* kinds[] = {"\\brdrs", "\\brdrdb", "\\brdrdash", "\\brdrdot"};
+        std::string o = std::string(kinds[l.kind & 3]) + "\\brdrw" + std::to_string(std::max(1, l.w * 20 / 8));
+        if (color >= 0) o += "\\brdrcf" + std::to_string(colorIdx((uint32_t)color));
+        return o;
+    }
+
     std::string paraProps(const Block& b, size_t index, bool inTable) {
         ResolvedPara rp = resolvePara(pr_, b);
         int sNum = b.style >= StyleId::H1 && b.style <= StyleId::H6 ? (int)b.style - (int)StyleId::H1 + 1 : b.style == StyleId::Title ? 15 : 0;
@@ -1048,6 +1111,8 @@ private:
         if (rp.keepNext) o += "\\keepn";
         if (rp.keepLines) o += "\\keep";
         if (rp.pageBreakBefore) o += "\\pagebb";
+        if (b.pf.ruleTop.on()) o += "\\brdrt" + bdr(b.pf.ruleTop, b.pf.ruleColor) + "\\brsp20";
+        if (b.pf.ruleBottom.on()) o += "\\brdrb" + bdr(b.pf.ruleBottom, b.pf.ruleColor) + "\\brsp20";
         o += " ";
         if (b.list.kind != ListKind::None && index < labels_.size())
             o += "{\\listtext\\pard\\plain " + rtfText(labels_[index]) + "\\tab}";
@@ -1089,7 +1154,11 @@ private:
                 if (c.vmerge == 1) def += "\\clvmgf";
                 if (c.vmerge == 2) def += "\\clvmrg";
                 if (c.shade >= 0) def += "\\clcbpat" + std::to_string(colorIdx((uint32_t)c.shade));
-                def += "\\clbrdrt\\brdrs\\brdrw10\\clbrdrl\\brdrs\\brdrw10\\clbrdrb\\brdrs\\brdrw10\\clbrdrr\\brdrs\\brdrw10\\cellx" + std::to_string(x);
+                if (c.ref.bT.on()) def += "\\clbrdrt" + bdr(c.ref.bT, c.ref.bColor);
+                if (c.ref.bL.on()) def += "\\clbrdrl" + bdr(c.ref.bL, c.ref.bColor);
+                if (c.ref.bB.on()) def += "\\clbrdrb" + bdr(c.ref.bB, c.ref.bColor);
+                if (c.ref.bR.on()) def += "\\clbrdrr" + bdr(c.ref.bR, c.ref.bColor);
+                def += "\\cellx" + std::to_string(x);
             }
             o += def + "\r\n";
             for (auto& c : row.cells) {

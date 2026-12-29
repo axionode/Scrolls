@@ -544,6 +544,19 @@ static void moveLines(Sheet& sh, bool rows, int at, int n) {
         ns[x] = v;
     }
     sizes = std::move(ns);
+    if (rows) {
+        std::set<int> na;
+        for (int i : sh.autoRows) {
+            int x = i;
+            if (n > 0) { if (x >= at) x += n; }
+            else {
+                if (x >= at && x < at - n) continue;
+                if (x >= at - n) x += n;
+            }
+            na.insert(x);
+        }
+        sh.autoRows = std::move(na);
+    }
     // merges
     std::vector<Range> nm;
     for (Range m : sh.merges) {
@@ -655,16 +668,58 @@ std::string richText(const pugi::xml_node& si) {
     return unescapeX(out);
 }
 
+// The colours of the workbook theme (xl/theme/theme1.xml) in the order cells name them: lt1, dk1, lt2, dk2,
+// accent1..6, hlink, folHlink. The Office theme until a file brings its own.
+thread_local std::vector<uint32_t> g_theme;
+const uint32_t kOfficeTheme[12] = {0xFFFFFF, 0x000000, 0xE7E6E6, 0x44546A, 0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5, 0x70AD47, 0x0563C1, 0x954F72};
+
+// tint as Excel applies it: towards black for negative values, towards white for positive ones
+uint32_t tinted(uint32_t c, double tint) {
+    if (tint == 0) return c;
+    auto ch = [&](int v) {
+        double o = tint < 0 ? v * (1.0 + tint) : v + (255 - v) * tint;
+        return (uint32_t)std::clamp((int)std::lround(o), 0, 255);
+    };
+    return (ch((c >> 16) & 255) << 16) | (ch((c >> 8) & 255) << 8) | ch(c & 255);
+}
+
+}  // namespace
+
+static const char* const kBorderNames[kBorderKinds] = {"", "thin", "medium", "thick", "double", "hair", "dashed", "dotted", "mediumDashed",
+                                                        "dashDot", "mediumDashDot", "dashDotDot", "mediumDashDotDot", "slantDashDot"};
+const char* borderName(int kind) { return kind > 0 && kind < kBorderKinds ? kBorderNames[kind] : ""; }
+int borderKind(const char* name) {
+    if (!name || !*name) return 0;
+    for (int k = 1; k < kBorderKinds; ++k) if (!strcmp(name, kBorderNames[k])) return k;
+    return 0;
+}
+int borderPx(int kind) { return kind == 3 ? 3 : kind == 2 || kind == 8 || kind == 10 || kind == 12 || kind == 13 ? 2 : 1; }
+int borderPattern(int kind) { return kind == 4 ? 1 : kind == 5 || kind == 7 ? 3 : kind >= 6 ? 2 : 0; }
+
+namespace {
+
 int64_t argb(const pugi::xml_node& n) {
     const char* rgb = attr(n, "rgb");
     if (!*rgb) {
-        // theme and indexed colours: the common indexed ones only
+        double tint = *attr(n, "tint") ? atof(attr(n, "tint")) : 0;
+        const char* th = attr(n, "theme");
+        if (*th) {
+            int i = atoi(th);
+            if (i < 0 || i >= 12) return -1;
+            return tinted((size_t)i < g_theme.size() ? g_theme[(size_t)i] : kOfficeTheme[i], tint);
+        }
         const char* ix = attr(n, "indexed");
         if (*ix) {
-            static const uint32_t pal[] = {0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF};
+            // the standard indexed palette; 64 and 65 are the system text and background
+            static const uint32_t pal[56] = {
+                0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0x800000, 0x008000, 0x000080, 0x808000, 0x800080, 0x008080,
+                0xC0C0C0, 0x808080, 0x9999FF, 0x993366, 0xFFFFCC, 0xCCFFFF, 0x660066, 0xFF8080, 0x0066CC, 0xCCCCFF, 0x000080, 0xFF00FF, 0xFFFF00, 0x00FFFF,
+                0x800080, 0x800000, 0x008080, 0x0000FF, 0x00CCFF, 0xCCFFFF, 0xCCFFCC, 0xFFFF99, 0x99CCFF, 0xFF99CC, 0xCC99FF, 0xFFCC99, 0x3366FF, 0x33CCCC,
+                0x99CC00, 0xFFCC00, 0xFF9900, 0xFF6600, 0x666699, 0x969696, 0x003366, 0x339966, 0x003300, 0x333300, 0x993300, 0x993366, 0x333399, 0x333333};
             int i = atoi(ix);
-            if (i >= 8 && i < 16) return pal[i - 8];
-            if (i < 8) return pal[i];
+            if (i >= 8 && i < 64) return tinted(pal[i - 8], tint);
+            if (i >= 0 && i < 8) return pal[i];
+            if (i == 64) return 0x000000;
         }
         return -1;
     }
@@ -733,6 +788,24 @@ LoadResult readXlsx(const Bytes& data, Workbook& wb) {
         if (loadXml(data, "xl/sharedStrings.xml", sx)) kids(sx.document_element(), "si", [&](pugi::xml_node si) { sst.push_back(richText(si)); });
     }
 
+    // the theme colours fills, fonts and borders may name
+    g_theme.clear();
+    {
+        pugi::xml_document th;
+        if (loadXml(data, "xl/theme/theme1.xml", th)) {
+            pugi::xml_node cs = child(child(th.document_element(), "themeElements"), "clrScheme");
+            static const char* order[12] = {"lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"};
+            if (cs) {
+                g_theme.assign(kOfficeTheme, kOfficeTheme + 12);
+                for (int k = 0; k < 12; ++k) {
+                    pugi::xml_node c = child(cs, order[k]);
+                    const char* v = attr(child(c, "srgbClr"), "val");
+                    if (!*v) v = attr(child(c, "sysClr"), "lastClr");
+                    if (strlen(v) == 6) g_theme[(size_t)k] = (uint32_t)strtoul(v, nullptr, 16);
+                }
+            }
+        }
+    }
     // styles: every cellXfs entry becomes a Style
     std::vector<uint16_t> xfMap;
     std::vector<bool> xfIsDate;
@@ -772,6 +845,20 @@ LoadResult readXlsx(const Bytes& data, Workbook& wb) {
                 }
                 fills.push_back(col);
             });
+            struct BorderInfo { Side s[4]; };   // left, right, top, bottom
+            std::vector<BorderInfo> borders;
+            if (pugi::xml_node bs = child(root, "borders")) kids(bs, "border", [&](pugi::xml_node b) {
+                BorderInfo bi;
+                static const char* names[4][2] = {{"left", "start"}, {"right", "end"}, {"top", "top"}, {"bottom", "bottom"}};
+                for (int k = 0; k < 4; ++k) {
+                    pugi::xml_node sd = child(b, names[k][0]);
+                    if (!sd) sd = child(b, names[k][1]);
+                    bi.s[k].kind = (uint8_t)borderKind(attr(sd, "style"));
+                    if (!bi.s[k].kind) continue;
+                    if (pugi::xml_node c = child(sd, "color")) { int64_t col = argb(c); bi.s[k].color = col <= 0 ? -1 : col; }
+                }
+                borders.push_back(bi);
+            });
             float baseSize = fonts.empty() ? 11 : fonts[0].size;
             std::string baseFont = fonts.empty() ? "" : fonts[0].name;
             if (pugi::xml_node xfs = child(root, "cellXfs")) kids(xfs, "xf", [&](pugi::xml_node x) {
@@ -785,6 +872,11 @@ LoadResult readXlsx(const Bytes& data, Workbook& wb) {
                     if (fi.name != baseFont) s.font = fi.name;
                 }
                 if (flid >= 0 && flid < (int)fills.size()) s.fill = fills[(size_t)flid];
+                int bid = atoi(attr(x, "borderId"));
+                if (bid > 0 && bid < (int)borders.size()) {
+                    const BorderInfo& bi = borders[(size_t)bid];
+                    s.bL = bi.s[0]; s.bR = bi.s[1]; s.bT = bi.s[2]; s.bB = bi.s[3];
+                }
                 int nid = atoi(attr(x, "numFmtId"));
                 s.numFmt = nid;
                 auto it = codes.find(nid);
@@ -845,6 +937,7 @@ LoadResult readXlsx(const Bytes& data, Workbook& wb) {
         });
         struct Shared { std::string f; int r, c; };
         std::map<std::string, Shared> shared;
+        std::set<int> rowsWithHeight;
         if (pugi::xml_node sd = child(root, "sheetData")) {
             int rowAuto = 0;
             kids(sd, "row", [&](pugi::xml_node rn) {
@@ -852,7 +945,13 @@ LoadResult readXlsx(const Bytes& data, Workbook& wb) {
                 rowAuto = r + 1;
                 if (r < 0 || r >= kMaxRows) return;
                 std::string ch = attr(rn, "customHeight"), hid = attr(rn, "hidden");
-                if (*attr(rn, "ht") && (ch == "1" || ch == "true")) sh.rowH[r] = (float)atof(attr(rn, "ht"));
+                if (*attr(rn, "ht")) {
+                    float ht = (float)atof(attr(rn, "ht"));
+                    rowsWithHeight.insert(r);
+                    if (ch == "1" || ch == "true") sh.rowH[r] = ht;
+                    // a height the program fitted to the text (large type, wrapped lines): kept, and still automatic
+                    else if (ht > 0 && std::fabs(ht - sh.defRowH) > 0.3f) { sh.rowH[r] = ht; sh.autoRows.insert(r); }
+                }
                 if (hid == "1" || hid == "true") sh.rowH[r] = 0;
                 int colAuto = 0;
                 kids(rn, "c", [&](pugi::xml_node cn) {
@@ -917,6 +1016,19 @@ LoadResult readXlsx(const Bytes& data, Workbook& wb) {
                 });
             });
         }
+        // A file that names no row heights (written by a library, not by Excel) leaves them to the reader: rows
+        // with type larger than the default get the height Excel would give them, so the text is not cut.
+        for (auto& [k, c] : sh.cells) {
+            int r = keyRow(k);
+            if (rowsWithHeight.count(r) || c.type == VType::Empty) continue;
+            float size = wb.styles[c.style].size;
+            if (size <= 11.5f) continue;
+            float need = std::round(size * 1.3125f * 4) / 4;
+            auto it = sh.rowH.find(r);
+            if (it != sh.rowH.end() && (!sh.autoRows.count(r) || it->second >= need)) continue;
+            sh.rowH[r] = need;
+            sh.autoRows.insert(r);
+        }
         if (pugi::xml_node mc = child(root, "mergeCells")) kids(mc, "mergeCell", [&](pugi::xml_node m) {
             std::string ref = attr(m, "ref");
             size_t colon = ref.find(':');
@@ -977,6 +1089,9 @@ static std::string numText(double v) {
     for (int p = 1; p <= 17; ++p) {
         char t[40];
         snprintf(t, sizeof t, "%.*g", p, v);
+        // 30 is written as 30, not as 3e+01: every reader takes the plain form
+        bool plain = std::fabs(v) < 1e15 && (v == 0 || std::fabs(v) >= 1e-5);
+        if (plain && strchr(t, 'e')) continue;
         if (std::strtod(t, nullptr) == v) return t;
     }
     return b;
@@ -1028,6 +1143,7 @@ Bytes writeXlsx(const Workbook& wb) {
     // styles: fonts, fills and number formats deduplicated
     std::vector<std::string> fonts{"<font><sz val=\"11\"/><name val=\"Calibri\"/><family val=\"2\"/></font>"};
     std::vector<std::string> fills{"<fill><patternFill patternType=\"none\"/></fill>", "<fill><patternFill patternType=\"gray125\"/></fill>"};
+    std::vector<std::string> borders{"<border><left/><right/><top/><bottom/><diagonal/></border>"};
     std::map<std::string, int> customFmt;
     std::string xfs;
     auto findOrAdd = [](std::vector<std::string>& v, const std::string& s) {
@@ -1055,8 +1171,18 @@ Bytes writeXlsx(const Workbook& wb) {
             if (it == customFmt.end()) { int id = 164 + (int)customFmt.size(); customFmt[code] = id; nf = id; }
             else nf = it->second;
         }
+        int bid = 0;
+        if (s.anyBorder()) {
+            auto side = [&](const char* nm, const Side& sd) {
+                if (!sd.on()) return std::string("<") + nm + "/>";
+                return std::string("<") + nm + " style=\"" + borderName(sd.kind) + "\">" +
+                       (sd.color >= 0 ? "<color rgb=\"" + colorHex(sd.color) + "\"/>" : std::string("<color auto=\"1\"/>")) + "</" + nm + ">";
+            };
+            bid = findOrAdd(borders, "<border>" + side("left", s.bL) + side("right", s.bR) + side("top", s.bT) + side("bottom", s.bB) + "<diagonal/></border>");
+        }
         xfs += "<xf numFmtId=\"" + std::to_string(nf) + "\" fontId=\"" + std::to_string(fid) + "\" fillId=\"" + std::to_string(flid) +
-               "\" borderId=\"0\" xfId=\"0\"";
+               "\" borderId=\"" + std::to_string(bid) + "\" xfId=\"0\"";
+        if (bid) xfs += " applyBorder=\"1\"";
         if (nf) xfs += " applyNumberFormat=\"1\"";
         if (fid) xfs += " applyFont=\"1\"";
         if (flid) xfs += " applyFill=\"1\"";
@@ -1080,7 +1206,9 @@ Bytes writeXlsx(const Workbook& wb) {
     for (auto& f : fonts) st += f;
     st += "</fonts><fills count=\"" + std::to_string(fills.size()) + "\">";
     for (auto& f : fills) st += f;
-    st += "</fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+    st += "</fills><borders count=\"" + std::to_string(borders.size()) + "\">";
+    for (auto& b : borders) st += b;
+    st += "</borders>"
           "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>";
     st += "<cellXfs count=\"" + std::to_string(wb.styles.size()) + "\">" + xfs + "</cellXfs>";
     st += "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>";
@@ -1119,7 +1247,7 @@ Bytes writeXlsx(const Workbook& wb) {
             auto it = sh.rowH.find(r);
             if (it != sh.rowH.end()) {
                 if (it->second <= 0) x += " hidden=\"1\"";
-                else x += " ht=\"" + numText(it->second) + "\" customHeight=\"1\"";
+                else x += " ht=\"" + numText(it->second) + "\"" + (sh.autoRows.count(r) ? "" : " customHeight=\"1\"");
             }
             x += ">";
         };

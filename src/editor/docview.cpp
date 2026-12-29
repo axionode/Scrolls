@@ -29,6 +29,11 @@ inline float pt20(int32_t v) { return v / 15.0f; }               // 1/20 pt -> D
 
 Color rgbColor(uint32_t c, float a = 1.0f) { return ui::rgb(c, a); }
 
+// A line above or below a paragraph (ADR-0028): a point of air, the line, a little air after it.
+constexpr float kRuleGap = 1.333f;
+inline float ruleThick(const BorderLine& r) { return r.w / 6.0f * (r.kind == 1 ? 3 : 1); }   // eighths of a point -> DIP
+inline float ruleRoom(const BorderLine& r) { return kRuleGap + ruleThick(r) + 1.0f; }
+
 // First-line indent as an invisible inline object (DirectWrite has no first-line indent).
 class Spacer final : public IDWriteInlineObject {
 public:
@@ -345,6 +350,11 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
     L.hang = rp.firstLine < 0 ? tw(-rp.firstLine) : tw(profile_.listIndent);
     L.before = tw(rp.spaceBefore);
     L.after = tw(rp.spaceAfter);
+    // a line above or below the paragraph takes its own room: a gap of a point, the line, a little air
+    L.ruleT = b.pf.ruleTop.on() ? ruleRoom(b.pf.ruleTop) : 0;
+    L.ruleB = b.pf.ruleBottom.on() ? ruleRoom(b.pf.ruleBottom) : 0;
+    L.before += L.ruleT;
+    L.after += L.ruleB;
     L.keepNext = rp.keepNext;
     L.keepLines = rp.keepLines;
     L.pageBreakBefore = rp.pageBreakBefore;
@@ -600,13 +610,13 @@ void DocView::paginate(ui::Gfx& g) {
                 int row = doc_->blocks[(size_t)k].cell.row;
                 int rEnd = k;
                 while (rEnd < j && doc_->blocks[(size_t)rEnd].cell.row == row) ++rEnd;
-                struct C { int b0, b1, col, span; int8_t vm; int64_t shade; };
+                struct C { int b0, b1, col, span; int8_t vm; int64_t shade; const CellRef* ref; };
                 std::vector<C> cs;
                 for (int q = k; q < rEnd;) {
                     const CellRef& c = doc_->blocks[(size_t)q].cell;
                     int q2 = q;
                     while (q2 < rEnd && doc_->blocks[(size_t)q2].cell.col == c.col) ++q2;
-                    cs.push_back({q, q2, std::min((int)c.col, cols - 1), std::max(1, (int)c.span), c.vmerge, c.shade});
+                    cs.push_back({q, q2, std::min((int)c.col, cols - 1), std::max(1, (int)c.span), c.vmerge, c.shade, &c});
                     q = q2;
                 }
                 float rowH = 0;
@@ -626,7 +636,7 @@ void DocView::paginate(ui::Gfx& g) {
                 if (y + rowH > P->h - P->mB && y > P->mT + 0.5f) { newPage(); P = &pages_.back(); }
                 for (auto& c : cs) {
                     float cx = colX[(size_t)c.col], cw = colX[(size_t)std::min(cols, c.col + c.span)] - cx;
-                    P->cells.push_back({cx, y, cw, rowH, c.shade, c.vm == 2});
+                    P->cells.push_back({cx, y, cw, rowH, c.shade, c.vm == 2, {c.ref->bT, c.ref->bL, c.ref->bB, c.ref->bR}, c.ref->bColor});
                     float cy = y + padY;
                     for (int q = c.b0; q < c.b1; ++q) {
                         ParaLayout& L = cache_[doc_->blocks[(size_t)q].id];
@@ -670,7 +680,7 @@ void DocView::paginate(ui::Gfx& g) {
             bottom = P->h - P->mB;
         }
         bool atTop = y <= P->mT + 0.5f;
-        y += atTop ? 0 : L.before;
+        y += atTop ? L.ruleT : L.before;
         int nl = (int)L.lineH.size();
         int line = 0;
         int minLines = std::max(1, profile_.widowLines);
@@ -1766,15 +1776,21 @@ void DocView::drawPage(ui::Gfx& g, const Page& p, float, float) {
     Pos sa = sel.start(), se = sel.end();
     int pageIdx = (int)(&p - pages_.data());
     for (auto& cb : p.cells)
-        if (cb.shade >= 0) g.fill({p.mL + cb.x, cb.y, cb.w, cb.h}, dark ? rgbColor((uint32_t)cb.shade, 0.35f) : rgbColor((uint32_t)cb.shade));
+        if (cb.shade >= 0) {
+            Rect sr{p.mL + cb.x, cb.y, cb.w, cb.h};
+            g.fill(exporting_ ? sr : g.snapped(sr), dark ? rgbColor((uint32_t)cb.shade, 0.35f) : rgbColor((uint32_t)cb.shade));
+        }
+    auto lineColor = [&](int64_t c) {
+        if (c < 0) return rgbColor(dark ? profile_.text : 0x000000);
+        return rgbColor(dark ? readableOn(profile_.paper, (uint32_t)c) : (uint32_t)c);
+    };
     for (size_t fi = 0; fi < p.frags.size(); ++fi) {
         const Frag& f = p.frags[fi];
         const Block& b = doc_->blocks[(size_t)f.block];
         if (b.kind == BlockKind::Separator) {
             float y = f.y + f.h / 2, x0 = p.mL, x1 = p.w - p.mR;
             Color sc = rgbColor(profile_.separator);
-            if (b.sepKind == 2) { g.line(x0, y - 1.5f, x1, y - 1.5f, sc, 0.75f); g.line(x0, y + 1.5f, x1, y + 1.5f, sc, 0.75f); }
-            else g.line(x0, y, x1, y, sc, b.sepKind == 1 ? 2.0f : 0.75f);
+            g.rule(x0, y, x1, y, sc, b.sepKind == 1 ? 2.0f : 0.75f, b.sepKind == 2 ? 1 : 0, !exporting_);
             bool selected = !exporting_ && !sel.empty() && sa.block < f.block && f.block < se.block;
             if (selected) g.fill({x0, f.y, x1 - x0, f.h}, selC);
             continue;
@@ -1788,6 +1804,25 @@ void DocView::drawPage(ui::Gfx& g, const Page& p, float, float) {
         auto it = cache_.find(b.id);
         if (it == cache_.end() || !it->second.layout) continue;
         ParaLayout& L = it->second;
+        // the line above and below the paragraph; neighbours with the same lines share them, as in Word
+        if ((L.ruleT > 0 && f.line0 == 0) || (L.ruleB > 0 && f.line1 == (int)L.lineH.size())) {
+            auto same = [&](int o) {
+                if (o < 0 || o >= (int)doc_->blocks.size()) return false;
+                const Block& q = doc_->blocks[(size_t)o];
+                return q.isText() && q.cell == b.cell && q.pf.ruleTop == b.pf.ruleTop && q.pf.ruleBottom == b.pf.ruleBottom &&
+                       q.pf.ruleColor == b.pf.ruleColor && q.pf.indentL == b.pf.indentL && q.pf.indentR == b.pf.indentR;
+            };
+            float rx0 = p.mL + f.x + L.indentL, rx1 = (f.w > 0 ? p.mL + f.x + f.w : p.w - p.mR) - L.indentR;
+            Color rc = lineColor(b.pf.ruleColor);
+            if (L.ruleT > 0 && f.line0 == 0 && !same(f.block - 1)) {
+                float y = f.y - kRuleGap - ruleThick(b.pf.ruleTop) / 2;
+                { float half = ruleThick(b.pf.ruleTop) / 2; g.rule(rx0 + half, y, rx1 - half, y, rc, b.pf.ruleTop.w / 6.0f, b.pf.ruleTop.kind, !exporting_); }
+            }
+            if (L.ruleB > 0 && f.line1 == (int)L.lineH.size() && !same(f.block + 1)) {
+                float y = f.y + f.h + kRuleGap + ruleThick(b.pf.ruleBottom) / 2;
+                { float half = ruleThick(b.pf.ruleBottom) / 2; g.rule(rx0 + half, y, rx1 - half, y, rc, b.pf.ruleBottom.w / 6.0f, b.pf.ruleBottom.kind, !exporting_); }
+            }
+        }
         float ox = p.mL + f.x + L.indentL, oy = f.y - L.lineTop[(size_t)f.line0];
         dc->PushAxisAlignedClip(D2D1::RectF(0, f.y, p.w, f.y + f.h), D2D1_ANTIALIAS_MODE_ALIASED);
         if (L.shade >= 0) {
@@ -1923,15 +1958,30 @@ void DocView::drawPage(ui::Gfx& g, const Page& p, float, float) {
         }
         dc->PopAxisAlignedClip();
     }
-    // table borders (single thin lines, ADR-0004)
-    {
-        Color bc = rgbColor(dark ? profile_.separator : 0x000000, dark ? 0.9f : 1.0f);
+    // Table borders (ADR-0004, ADR-0028): every cell has its own four lines. They are drawn on whole pixels, the
+    // lighter ones first, so where two cells meet there is one line of one weight and the heavier one wins.
+    if (!p.cells.empty()) {
+        struct Edge { float x0, y0, x1, y1; BorderLine r; int64_t color; };
+        std::vector<Edge> es;
+        auto close = [](float a, float b) { return std::fabs(a - b) < 0.05f; };
         for (auto& cb : p.cells) {
             float x0 = p.mL + cb.x, x1 = x0 + cb.w, y0 = cb.y, y1 = cb.y + cb.h;
-            if (!cb.continued) g.line(x0, y0, x1, y0, bc, 0.75f);
-            g.line(x0, y1, x1, y1, bc, 0.75f);
-            g.line(x0, y0, x0, y1, bc, 0.75f);
-            g.line(x1, y0, x1, y1, bc, 0.75f);
+            if (!cb.continued && cb.b[0].on()) es.push_back({x0, y0, x1, y0, cb.b[0], cb.color});
+            if (cb.b[1].on()) es.push_back({x0, y0, x0, y1, cb.b[1], cb.color});
+            if (cb.b[3].on()) es.push_back({x1, y0, x1, y1, cb.b[3], cb.color});
+            if (!cb.b[2].on()) continue;
+            bool merged = false;   // the cell below continues this one: no line between them
+            for (auto& o : p.cells)
+                if (o.continued && close(o.y, y1) && close(p.mL + o.x, x0) && close(o.w, cb.w)) { merged = true; break; }
+            if (!merged) es.push_back({x0, y1, x1, y1, cb.b[2], cb.color});
+        }
+        auto weight = [](const BorderLine& r) { return r.w * (r.kind == 1 ? 3 : 1); };
+        std::stable_sort(es.begin(), es.end(), [&](const Edge& a, const Edge& b) { return weight(a.r) < weight(b.r); });
+        Color paper = rgbColor(exporting_ ? 0xFFFFFF : profile_.paper);
+        for (auto& e : es) {
+            // a double line clears its gap first: a lighter neighbour's line would fill it
+            if (e.r.kind == 1) g.rule(e.x0, e.y0, e.x1, e.y1, paper, e.r.w / 6.0f * 3, 0, !exporting_);
+            g.rule(e.x0, e.y0, e.x1, e.y1, lineColor(e.color), e.r.w / 6.0f, e.r.kind, !exporting_);
         }
     }
     drawFloats(g, p, pageIdx, false);
@@ -2095,6 +2145,86 @@ bool DocView::nextCell(int dir) {
     while (prev > tr.t0 && doc_->blocks[(size_t)prev - 1].cell.sameCell(pc)) --prev;
     setSelection(Sel(Pos{prev, 0}, Pos{prev, doc_->blocks[(size_t)prev].length()}));
     return true;
+}
+
+void DocView::setParaRule(int kind) {
+    // of several selected paragraphs the line goes under the last one, or above the first one
+    Pos a = clampPos(*doc_, sel.start()), e = clampPos(*doc_, sel.end());
+    int total = 0, idx = 0;
+    for (int i = a.block; i <= e.block; ++i) total += doc_->blocks[(size_t)i].isText();
+    apply(editParagraphs(*doc_, sel, [&](Block& b) {
+        int i = idx++;
+        const BorderLine thin{4, 0}, bold{18, 0}, dbl{4, 1};
+        bool below = kind <= 2, above = kind == 3 || kind == 4;
+        if ((below && i != total - 1) || (above && i != 0)) return;
+        switch (kind) {
+            case 0: b.pf.ruleBottom = thin; break;
+            case 1: b.pf.ruleBottom = bold; break;
+            case 2: b.pf.ruleBottom = dbl; break;
+            case 3: b.pf.ruleTop = thin; break;
+            case 4: b.pf.ruleTop = bold; break;
+            default: b.pf.ruleTop = b.pf.ruleBottom = {}; b.pf.ruleColor = -1; break;
+        }
+    }));
+}
+
+void DocView::tableBorders(BorderSet set) {
+    Pos a = clampPos(*doc_, sel.start()), e = clampPos(*doc_, sel.end());
+    TableRange tr = tableAt(*doc_, clampPos(*doc_, sel.focus).block);
+    if (tr.t0 < 0) return;
+    auto last = [](const CellRef& c) { return (int)c.col + std::max(1, (int)c.span) - 1; };
+    // the rectangle of cells the command is about
+    int r0 = 1 << 30, r1 = -1, c0 = 1 << 30, c1 = -1;
+    bool whole = sel.empty() && set != BordersBelowThick;
+    for (int i = tr.t0; i < tr.t1; ++i) {
+        const CellRef& c = doc_->blocks[(size_t)i].cell;
+        bool in = whole || (i >= a.block && i <= e.block);
+        if (sel.empty() && set == BordersBelowThick) in = c.row == doc_->blocks[(size_t)a.block].cell.row;
+        if (!in) continue;
+        r0 = std::min(r0, (int)c.row); r1 = std::max(r1, (int)c.row);
+        c0 = std::min(c0, (int)c.col); c1 = std::max(c1, last(c));
+    }
+    if (r1 < 0) return;
+    const BorderLine thin = kThinLine, bold{18, 0}, none{};
+    Sel keep = sel;
+    Sel all(Pos{tr.t0, 0}, Pos{tr.t1 - 1, doc_->blocks[(size_t)tr.t1 - 1].length()});
+    Change ch = editParagraphs(*doc_, all, [&](Block& b) {
+        CellRef& c = b.cell;
+        int row = c.row, cl = c.col, cr = last(c);
+        bool inside = row >= r0 && row <= r1 && cr >= c0 && cl <= c1;
+        if (!inside) {
+            // no lines: the neighbours give up the side they share with the cleared cells
+            if (set != BordersNone && set != BordersOuter && set != BordersOuterThick) return;
+            bool cols = cr >= c0 && cl <= c1, rws = row >= r0 && row <= r1;
+            if (set == BordersNone) {
+                if (cols && row == r0 - 1) c.bB = none;
+                if (cols && row == r1 + 1) c.bT = none;
+                if (rws && cr == c0 - 1) c.bR = none;
+                if (rws && cl == c1 + 1) c.bL = none;
+            }
+            return;
+        }
+        switch (set) {
+            case BordersAll: c.bT = c.bL = c.bB = c.bR = thin; c.bColor = -1; break;
+            case BordersNone: c.bT = c.bL = c.bB = c.bR = none; break;
+            case BordersOuter:
+            case BordersOuterThick: {
+                BorderLine l = set == BordersOuter ? thin : bold;
+                if (set == BordersOuter) { c.bT = c.bL = c.bB = c.bR = none; }
+                if (row == r0) c.bT = l;
+                if (row == r1) c.bB = l;
+                if (cl <= c0) c.bL = l;
+                if (cr >= c1) c.bR = l;
+                break;
+            }
+            case BordersBelowThick:
+                if (row == r1) c.bB = bold;
+                break;
+        }
+    });
+    ch.before = keep;
+    ch.after = keep;
+    apply(ch);
 }
 
 void DocView::tableOp(TableOp op) {

@@ -463,6 +463,56 @@ void Gfx::line(float x1, float y1, float x2, float y2, Color c, float width) {
     dc_->DrawLine({x1, y1}, {x2, y2}, brush(c), width, roundStroke_.Get());
 }
 
+void Gfx::rule(float x1, float y1, float x2, float y2, Color c, float width, int kind, bool snap) {
+    bool horiz = std::fabs(y2 - y1) <= std::fabs(x2 - x1);
+    D2D1_MATRIX_3X2_F m;
+    dc_->GetTransform(&m);
+    float s = dpi_ / 96.0f;
+    // a: along the rule, p: across it; device = local * k + o
+    float ka = (horiz ? m._11 : m._22) * s, oa = (horiz ? m._31 : m._32) * s;
+    float kp = (horiz ? m._22 : m._11) * s, op = (horiz ? m._32 : m._31) * s;
+    if (!snap || ka <= 0 || kp <= 0 || m._12 != 0 || m._21 != 0) { snap = false; ka = kp = 1; oa = op = 0; }
+    float a0 = (horiz ? std::min(x1, x2) : std::min(y1, y2)) * ka + oa;
+    float a1 = (horiz ? std::max(x1, x2) : std::max(y1, y2)) * ka + oa;
+    float pos = (horiz ? y1 : x1) * kp + op;
+    float t = width * kp;                       // one line
+    if (snap) t = std::max(1.0f, std::round(t));
+    float total = kind == 1 ? 3 * t : t;        // double: a line, a gap and a line
+    float p0 = pos - total / 2, e0 = a0 - total / 2, e1 = a1 - total / 2;   // square ends: corners close
+    if (snap) { p0 = std::round(p0); e0 = std::round(e0); e1 = std::round(e1); }
+    e1 += total;
+    ID2D1SolidColorBrush* br = brush(c);
+    D2D1_ANTIALIAS_MODE aa = dc_->GetAntialiasMode();
+    if (snap) dc_->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
+    auto put = [&](float s0, float s1, float q0, float q1) {
+        s0 = (s0 - oa) / ka; s1 = (s1 - oa) / ka; q0 = (q0 - op) / kp; q1 = (q1 - op) / kp;
+        if (horiz) dc_->FillRectangle({s0, q0, s1, q1}, br);
+        else dc_->FillRectangle({q0, s0, q1, s1}, br);
+    };
+    auto strip = [&](float q0) {
+        if (kind == 2 || kind == 3) {
+            float on = kind == 2 ? std::max(3 * t, snap ? 3.0f : 2.0f) : t, off = kind == 2 ? std::max(2 * t, snap ? 2.0f : 1.5f) : std::max(t, snap ? 1.0f : 0.75f);
+            for (float a = e0; a < e1; a += on + off) put(a, std::min(a + on, e1), q0, q0 + t);
+        } else {
+            put(e0, e1, q0, q0 + t);
+        }
+    };
+    strip(p0);
+    if (kind == 1) strip(p0 + 2 * t);
+    if (snap) dc_->SetAntialiasMode(aa);
+}
+
+Rect Gfx::snapped(const Rect& r) const {
+    D2D1_MATRIX_3X2_F m;
+    dc_->GetTransform(&m);
+    float s = dpi_ / 96.0f;
+    float kx = m._11 * s, ky = m._22 * s, ox = m._31 * s, oy = m._32 * s;
+    if (kx <= 0 || ky <= 0 || m._12 != 0 || m._21 != 0) return r;
+    float x0 = (std::round(r.x * kx + ox) - ox) / kx, x1 = (std::round(r.r() * kx + ox) - ox) / kx;
+    float y0 = (std::round(r.y * ky + oy) - oy) / ky, y1 = (std::round(r.b() * ky + oy) - oy) / ky;
+    return {x0, y0, x1 - x0, y1 - y0};
+}
+
 void Gfx::circle(float cx, float cy, float radius, Color c) {
     dc_->FillEllipse({{cx, cy}, radius, radius}, brush(c));
 }

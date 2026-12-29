@@ -69,6 +69,21 @@
     X(CmdTheme, L"Sheet theme", L"Тема листа") \
     X(TipThemeToggle, L"Sheet theme: light or dark. Only colours and the background change, fonts and layout stay", L"Тема листа: светлая или тёмная. Меняются только цвета и фон, шрифты и разметка остаются") \
     X(TipMore, L"More tools", L"Остальные инструменты") \
+    X(CmdRule, L"Line by the paragraph", L"Черта у абзаца") \
+    X(RuleBelowThin, L"Below: thin", L"Снизу тонкая") \
+    X(RuleBelowThick, L"Below: bold", L"Снизу жирная") \
+    X(RuleBelowDouble, L"Below: double", L"Снизу двойная") \
+    X(RuleAboveThin, L"Above: thin", L"Сверху тонкая") \
+    X(RuleAboveThick, L"Above: bold", L"Сверху жирная") \
+    X(RuleNone, L"No line", L"Без черты") \
+    X(CmdTblBorders, L"Table borders", L"Границы таблицы") \
+    X(BordersAll, L"All lines", L"Все линии") \
+    X(BordersNone, L"No lines", L"Без линий") \
+    X(BordersOuter, L"Outside only", L"Только снаружи") \
+    X(BordersOuterThick, L"Bold frame outside", L"Жирная рамка снаружи") \
+    X(BordersBelowThick, L"Bold line below", L"Жирная линия снизу") \
+    X(BordersBelowDouble, L"Double line below", L"Двойная линия снизу") \
+    X(TipSheetBorders, L"Borders of the selected cells", L"Границы выделенных ячеек") \
     X(CmdLanguage, L"Interface language", L"Язык интерфейса") \
     X(LangEnglish, L"English", L"English") \
     X(LangRussian, L"Русский", L"Русский") \

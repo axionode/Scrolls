@@ -29,6 +29,7 @@ struct ParaLayout {
     std::vector<uint32_t> lineStart, lineLen;
     float textH = 0;
     float before = 0, after = 0, indentL = 0, indentR = 0;
+    float ruleT = 0, ruleB = 0;          // room of the line above and below the paragraph, already in before and after
     float hang = 0;                      // list marker room left of the text (the hanging indent)
     bool keepNext = false, keepLines = false, pageBreakBefore = false;
     int64_t shade = -1;
@@ -50,6 +51,8 @@ struct CellBox {
     float x = 0, y = 0, w = 0, h = 0;    // x from the left margin, page coordinates
     int64_t shade = -1;
     bool continued = false;              // vertical merge: no line between this cell and the one above
+    doc::BorderLine b[4];                      // the cell's lines: top, left, bottom, right
+    int64_t color = -1;
 };
 
 struct FloatPlace {
@@ -105,6 +108,13 @@ public:
     bool inTable() const;
     void insertTable(int rows, int cols);
     void tableOp(TableOp op);
+    // The lines of the table cells (ADR-0028): of the selected cells, or of the whole table when nothing is
+    // selected. BelowThick is the line under the selected rows, or under the row of the caret.
+    enum BorderSet { BordersAll, BordersNone, BordersOuter, BordersOuterThick, BordersBelowThick };
+    void tableBorders(BorderSet set);
+    // a line under or above the paragraphs of the selection: 0 below thin, 1 below bold, 2 below double,
+    // 3 above thin, 4 above bold, 5 none
+    void setParaRule(int kind);
     bool nextCell(int dir);   // Tab / Shift+Tab; false when there is no cell in that direction
 
     // headers and footers (ADR-0013): double click in the top or bottom margin asks for the editor
