@@ -36,5 +36,10 @@ for f in ru_RU/ru_RU.aff ru_RU/ru_RU.dic ru_RU/README_ru_RU.txt en/en_US.aff en/
   curl -fsSL -o $DICT/$(basename $f) $D/$f; done
 curl -fsSL -o $DICT/README_cs_CZ.txt $D/cs_CZ/README_en.txt
 date -u +"LibreOffice/dictionaries master, fetched %Y-%m-%dT%H:%MZ" > $DICT/VERSION
+# Hyphenation patterns of American English (hyph-utf8, G. Kuiken: free with the notice kept), see ADR-0029
+H=https://raw.githubusercontent.com/hyphenation/tex-hyphen/master/hyph-utf8/tex/generic/hyph-utf8/patterns/txt
+mkdir -p $TP/hyphen-en
+for f in hyph-en-us.pat.txt hyph-en-us.hyp.txt; do curl -fsSL -o $TP/hyphen-en/$f $H/$f; done
+python tools/gen_hyphen.py
 rm -rf $tmp
 echo done

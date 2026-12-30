@@ -28,7 +28,7 @@ src/storage   SQLite
 src/services  папка данных, scrolls.db, недавние файлы
 assets/fonts  12 семейств × 4 начертания (tools/fonts/build_fonts.py), лицензии OFL
 assets/dict   словари Hunspell ru_RU и en_US с лицензиями
-third_party   sqlite3mc, miniz, pugixml, md4c, hunspell (LICENSE и VERSION у каждого)
+third_party   sqlite3mc, miniz, pugixml, md4c, hunspell, hyphen-en (LICENSE и VERSION у каждого)
 tests         свой раннер, тесты ядра и библиотек
 tools         check_imports, gen_strings.py, fetch_third_party.sh, fonts/build_fonts.py
 ```

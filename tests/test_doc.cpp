@@ -574,7 +574,15 @@ TEST(hyphenation_rules) {
     // the author's own breaks and compounds are left alone; English is not touched
     CHECK(hyphenated(u"пере\u00ADносы") == u"пере\u00ADносы");
     CHECK(hyphenated(u"северо-восток") == u"северо-восток");
-    CHECK(hyphenated(u"automatic hyphenation") == u"automatic hyphenation");
+    // English by the patterns: two letters stay, three are carried; the list of exceptions wins
+    CHECK(hyphenated(u"automatic hyphenation") == u"au-to-matic hy-phen-ation");
+    CHECK(hyphenated(u"Considerations") == u"Con-sid-er-a-tions" && hyphenated(u"agreement") == u"agree-ment");
+    CHECK(hyphenated(u"table") == u"ta-ble" && hyphenated(u"project") == u"project" && hyphenated(u"association") == u"as-so-ci-a-tion");
+    CHECK(hyphenated(u"into") == u"into" && hyphenated(u"NASA") == u"NASA" && hyphenated(u"win32api") == u"win32api");
+    CHECK(hyphenated(u"user@example") == u"user@example" && hyphenated(u"well-known") == u"well-known");
+    CHECK(hyphenated(u"see www.example.com/documents today.") == u"see www.example.com/documents to-day.");
+    CHECK(hyphenated(u"C:\\Users\\Documents and report.docx") == u"C:\\Users\\Documents and report.docx");
+    CHECK(hyphenated(u"Agreement. Considerations") == u"Agree-ment. Con-sid-er-a-tions");
     CHECK(hyphenated(u"Сумма договора, включая расходы") == u"Сум-ма до-го-во-ра, вклю-чая рас-хо-ды");
     // offsets are in the text of the paragraph, ascending
     std::vector<uint32_t> p;
