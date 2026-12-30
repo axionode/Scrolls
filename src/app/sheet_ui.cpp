@@ -1083,7 +1083,8 @@ void App::drawSheet(const Rect& area, OpenDoc& d) {
     float x = tb.x + 10, cy = tb.cy();
     auto ib = [&](const char* key, Icon icon, bool selected, const std::wstring& tipText) -> bool {
         Rect r{x, cy - 15, 30, 30};
-        bool clicked = iconButton(ctx, makeId(key), r, icon, selected ? look.accent : snow2, selected, 16);
+        bool clicked = hoverArea(ctx, makeId(key), r, radiusS, night3, selected, night3);
+        g.icon(icon, {r.cx() - 8, r.cy() - 8, 16, 16}, selected ? look.accent : snow2);
         ctx.tooltip(r, tipText);
         x += 32;
         return clicked;
@@ -1102,29 +1103,19 @@ void App::drawSheet(const Rect& area, OpenDoc& d) {
     if (ib("stb-undo", Icon::Return, false, tr(S::Undo) + std::wstring(L"   Ctrl+Z"))) sheetCommand(d, CmdUndoEdit);
     if (ib("stb-redo", Icon::Repeat, false, tr(S::CmdRedo) + std::wstring(L"   Ctrl+Y"))) sheetCommand(d, CmdRedoEdit);
     divider();
-    if (drawn("stb-b", ast.bold, tr(S::CmdBold) + std::wstring(L"   Ctrl+B"), [&](const Rect& r, Color c) { g.text(L"B", r, Font::Subtitle, c, Align::Center); }))
+    if (drawn("stb-b", ast.bold, tr(S::CmdBold) + std::wstring(L"   Ctrl+B"), [&](const Rect& r, Color c) { glyphLetter(g, r, L"B", c); }))
         sheetCommand(d, CmdFmtBold);
     if (drawn("stb-i", ast.italic, tr(S::CmdItalic) + std::wstring(L"   Ctrl+I"), [&](const Rect& r, Color c) {
-            g.line(r.cx() + 2.5f, r.y + 8, r.cx() - 2.5f, r.b() - 8, c, 1.8f);
-            g.line(r.cx() - 0.5f, r.y + 8, r.cx() + 5.5f, r.y + 8, c, 1.5f);
-            g.line(r.cx() - 5.5f, r.b() - 8, r.cx() + 0.5f, r.b() - 8, c, 1.5f);
+            glyphItalic(g, r, c);
         }))
         sheetCommand(d, CmdFmtItalic);
     if (drawn("stb-u", ast.underline, tr(S::CmdUnderline) + std::wstring(L"   Ctrl+U"), [&](const Rect& r, Color c) {
-            g.text(L"U", {r.x, r.y - 2, r.w, r.h}, Font::BodyStrong, c, Align::Center);
-            g.line(r.cx() - 5, r.b() - 8, r.cx() + 5, r.b() - 8, c, 1.4f);
+            glyphLetter(g, r, L"U", c);
+            g.line(r.cx() - 5, r.b() - 7.5f, r.cx() + 5, r.b() - 7.5f, c, kGlyphLine);
         }))
         sheetCommand(d, CmdFmtUnderline);
     divider();
-    auto alignGlyph = [&](const Rect& r, int kind, Color c) {
-        float x0 = r.x + 8, ww = r.w - 16;
-        float ws[4] = {ww, ww * 0.62f, ww, ww * 0.62f};
-        for (int i = 0; i < 4; ++i) {
-            float y = r.y + 9 + i * (r.h - 18) / 3;
-            float lx = kind == 2 ? x0 + (ww - ws[i]) / 2 : kind == 3 ? x0 + ww - ws[i] : x0;
-            g.line(lx, y, lx + ws[i], y, c, 1.5f);
-        }
-    };
+    auto alignGlyph = [&](const Rect& r, int kind, Color c) { glyphAlign(g, r, kind - 1, c); };   // 1 left, 2 centre, 3 right
     for (int k = 1; k <= 3; ++k) {
         S tipS = k == 1 ? S::SheetAlignLeft : k == 2 ? S::SheetAlignCenter : S::SheetAlignRight;
         if (drawn(k == 1 ? "stb-al" : k == 2 ? "stb-ac" : "stb-ar", ast.align == k, tr(tipS), [&](const Rect& r, Color c) { alignGlyph(r, k, c); })) {
@@ -1133,12 +1124,13 @@ void App::drawSheet(const Rect& area, OpenDoc& d) {
         }
     }
     if (drawn("stb-wrap", ast.wrap, tr(S::TipSheetWrap), [&](const Rect& r, Color c) {
-            g.line(r.x + 8, r.y + 10, r.r() - 8, r.y + 10, c, 1.5f);
-            g.line(r.x + 8, r.cy(), r.r() - 10, r.cy(), c, 1.5f);
-            g.line(r.r() - 10, r.cy(), r.r() - 10, r.b() - 10, c, 1.5f);
-            g.line(r.r() - 10, r.b() - 10, r.x + 14, r.b() - 10, c, 1.5f);
-            g.line(r.x + 14, r.b() - 10, r.x + 17, r.b() - 13, c, 1.5f);
-            g.line(r.x + 14, r.b() - 10, r.x + 17, r.b() - 7, c, 1.5f);
+            float l = r.cx() - 6.5f, rt = r.cx() + 6.5f, t = r.cy() - 5.5f, b = r.cy() + 5.5f;
+            g.line(l, t, rt, t, c, kGlyphLine);
+            g.line(l, r.cy(), rt - 2, r.cy(), c, kGlyphLine);
+            g.line(rt - 2, r.cy(), rt - 2, b - 1, c, kGlyphLine);
+            g.line(rt - 2, b - 1, l + 5, b - 1, c, kGlyphLine);
+            g.line(l + 5, b - 1, l + 7.5f, b - 3.5f, c, kGlyphLine);
+            g.line(l + 5, b - 1, l + 7.5f, b + 1.5f, c, kGlyphLine);
         }))
         sheetCommandRun(d, SCWrap);
     if (ib("stb-merge", Icon::Columns, false, tr(S::TipSheetMerge))) {

@@ -37,16 +37,6 @@ struct Counts { uint64_t rev = 0; int words = 0, chars = 0; };
 
 // ---------------------------------------------------------------- small drawn glyphs
 
-static void glyphAlign(Gfx& g, const Rect& r, int kind, Color c) {
-    float x0 = r.x + 3, w = r.w - 6;
-    float ws[4] = {w, w * 0.62f, w, w * 0.62f};
-    for (int i = 0; i < 4; ++i) {
-        float y = r.y + 3 + i * (r.h - 6) / 3;
-        float lw = kind == 3 ? w : ws[i];
-        float lx = kind == 1 ? x0 + (w - lw) / 2 : kind == 2 ? x0 + w - lw : x0;
-        g.line(lx, y, lx + lw, y, c, 1.5f);
-    }
-}
 
 
 void App::drawEditor(const Rect& area) {
@@ -85,7 +75,9 @@ void App::drawEditor(const Rect& area) {
     auto ib = [&](const char* key, Icon icon, bool selected, const std::wstring& tipText, float size = 16) -> bool {
         if (!room(30)) return hidden(key, tipText);
         Rect r{x, cy - 15, 30, 30};
-        bool clicked = iconButton(ctx, makeId(key), r, icon, selected ? look.accent : snow2, selected, size);
+        // the same button as the drawn ones: one shape under the pointer and when it is on
+        bool clicked = hoverArea(ctx, makeId(key), r, radiusS, night3, selected, night3);
+        g.icon(icon, {r.cx() - size / 2, r.cy() - size / 2, size, size}, selected ? look.accent : snow2);
         ctx.tooltip(r, tipText);
         x += 32;
         return clicked;
@@ -180,23 +172,21 @@ void App::drawEditor(const Rect& area) {
     }
     divider();
     if (drawnBtn("tb-b", rc.bold, tip(S::CmdBold, L"Ctrl+B", S::TipBold), [&](const Rect& r, Color c) {
-            g.text(L"B", r, Font::Subtitle, c, Align::Center);
+            glyphLetter(g, r, L"B", c);
         }))
         v.toggleChar(&doc::CharFmt::bold);
     if (drawnBtn("tb-i", rc.italic, tip(S::CmdItalic, L"Ctrl+I", S::TipItalic), [&](const Rect& r, Color c) {
-            g.line(r.cx() + 2.5f, r.y + 8, r.cx() - 2.5f, r.b() - 8, c, 1.8f);
-            g.line(r.cx() - 0.5f, r.y + 8, r.cx() + 5.5f, r.y + 8, c, 1.5f);
-            g.line(r.cx() - 5.5f, r.b() - 8, r.cx() + 0.5f, r.b() - 8, c, 1.5f);
+            glyphItalic(g, r, c);
         }))
         v.toggleChar(&doc::CharFmt::italic);
     if (drawnBtn("tb-u", rc.underline, tip(S::CmdUnderline, L"Ctrl+U", S::TipUnderline), [&](const Rect& r, Color c) {
-            g.text(L"U", {r.x, r.y - 2, r.w, r.h}, Font::BodyStrong, c, Align::Center);
-            g.line(r.cx() - 5, r.b() - 8, r.cx() + 5, r.b() - 8, c, 1.4f);
+            glyphLetter(g, r, L"U", c);
+            g.line(r.cx() - 5, r.b() - 7.5f, r.cx() + 5, r.b() - 7.5f, c, kGlyphLine);
         }))
         v.toggleChar(&doc::CharFmt::underline);
     if (drawnBtn("tb-s", rc.strike, tip(S::CmdStrike, L"Ctrl+Shift+5", S::TipStrike), [&](const Rect& r, Color c) {
-            g.text(L"S", r, Font::BodyStrong, c, Align::Center);
-            g.line(r.cx() - 6, r.cy() + 0.5f, r.cx() + 6, r.cy() + 0.5f, c, 1.4f);
+            glyphLetter(g, r, L"S", c);
+            g.line(r.cx() - 6.5f, r.cy() - 0.5f, r.cx() + 6.5f, r.cy() - 0.5f, c, kGlyphLine);
         }))
         v.toggleChar(&doc::CharFmt::strike);
     // text colour
@@ -218,9 +208,9 @@ void App::drawEditor(const Rect& area) {
             int64_t col = res <= 0 ? -1 : (int64_t)kTextColors[res - 1];
             v.setCharFmt([col](doc::CharFmt& f) { f.color = col; });
         }
-        g.text(L"A", {r.x, r.y - 3, r.w, r.h}, Font::BodyStrong, snow2, Align::Center);
+        glyphLetter(g, {r.x, r.y - 2, r.w, r.h}, L"A", snow2);
         uint32_t cc = v.caretFormat().color >= 0 ? (uint32_t)v.caretFormat().color : 0x000000;
-        g.fillRound({r.cx() - 7, r.b() - 9, 14, 3}, 1, cc == 0 ? snow2 : rgb(cc));
+        g.fillRound(glyphBar(r), 1, cc == 0 ? snow2 : rgb(cc));
         ctx.tooltip(r, tr(S::TipColor));
         x += 32;
     }
@@ -239,9 +229,9 @@ void App::drawEditor(const Rect& area) {
             int64_t col = res <= 0 ? -1 : (int64_t)kMarkColors[res - 1];
             v.setCharFmt([col](doc::CharFmt& f) { f.highlight = col; });
         }
-        g.icon(Icon::Pencil, {r.cx() - 8, r.cy() - 10, 16, 16}, snow2, 1.5f);
+        g.icon(Icon::Pencil, {r.cx() - 7, r.cy() - 10, 14, 14}, snow2);
         int64_t hc = v.caretFormat().highlight;
-        g.fillRound({r.cx() - 7, r.b() - 9, 14, 3}, 1, hc >= 0 ? rgb((uint32_t)hc) : night4);
+        g.fillRound(glyphBar(r), 1, hc >= 0 ? rgb((uint32_t)hc) : night4);
         ctx.tooltip(r, tr(S::TipHighlight));
         x += 32;
     }
@@ -253,7 +243,7 @@ void App::drawEditor(const Rect& area) {
         char key[16];
         snprintf(key, sizeof(key), "tb-al%d", a);
         if (drawnBtn(key, (int)rp.align == a, std::wstring(tr(alignTips[a])) + L"   " + alignKeys[a], [&](const Rect& r, Color c) {
-                glyphAlign(g, r.inset(7, 8), a, c);
+                glyphAlign(g, r, a, c);
             }))
             v.setAlign((doc::Align)a);
     }
@@ -278,13 +268,13 @@ void App::drawEditor(const Rect& area) {
             else if (res == n) runCommand(CmdFmtParagraph);
         }
         // three lines and an arrow up and down
-        float lx = r.x + 13, ax = r.x + 8;
-        for (int i = 0; i < 3; ++i) g.line(lx, r.y + 9 + i * 6.0f, r.r() - 6, r.y + 9 + i * 6.0f, snow2, 1.5f);
-        g.line(ax, r.y + 8, ax, r.b() - 8, snow2, 1.2f);
-        g.line(ax - 2.5f, r.y + 10.5f, ax, r.y + 8, snow2, 1.2f);
-        g.line(ax + 2.5f, r.y + 10.5f, ax, r.y + 8, snow2, 1.2f);
-        g.line(ax - 2.5f, r.b() - 10.5f, ax, r.b() - 8, snow2, 1.2f);
-        g.line(ax + 2.5f, r.b() - 10.5f, ax, r.b() - 8, snow2, 1.2f);
+        float lx = r.cx() - 1.5f, ax = r.cx() - 5, t = r.cy() - 5.5f, b = r.cy() + 5.5f;
+        for (int i = 0; i < 3; ++i) g.line(lx, t + i * 5.5f, r.cx() + 6.5f, t + i * 5.5f, snow2, kGlyphLine);
+        g.line(ax, t, ax, b, snow2, kGlyphLine);
+        g.line(ax - 2, t + 2, ax, t, snow2, kGlyphLine);
+        g.line(ax + 2, t + 2, ax, t, snow2, kGlyphLine);
+        g.line(ax - 2, b - 2, ax, b, snow2, kGlyphLine);
+        g.line(ax + 2, b - 2, ax, b, snow2, kGlyphLine);
         ctx.tooltip(r, tr(S::TipLineSpacing));
         x += 32;
     }
@@ -292,8 +282,8 @@ void App::drawEditor(const Rect& area) {
     bool bul = cb && cb->list.kind == doc::ListKind::Bullet, num = cb && cb->list.kind == doc::ListKind::Decimal;
     if (ib("tb-bul", Icon::List, bul, tr(S::TipBullets))) v.toggleList(doc::ListKind::Bullet);
     if (ib("tb-num", Icon::ListOrdered, num, tr(S::TipNumbers))) v.toggleList(doc::ListKind::Decimal);
-    if (ib("tb-out", Icon::ChevsLeft, false, tr(S::TipIndentLess), 14)) v.indent(-1);
-    if (ib("tb-in", Icon::ChevsRight, false, tr(S::TipIndentMore), 14)) v.indent(1);
+    if (ib("tb-out", Icon::ChevsLeft, false, tr(S::TipIndentLess))) v.indent(-1);
+    if (ib("tb-in", Icon::ChevsRight, false, tr(S::TipIndentMore))) v.indent(1);
     if (ib("tb-sep", Icon::Minus, false, tr(S::TipSeparator))) v.insertBlock(doc::BlockKind::Separator);
     if (ib("tb-table", Icon::Grid, v.inTable(), tr(S::TipTable))) runCommand(CmdInsertTable);
     if (ib("tb-image", Icon::Image, v.imageSelected(), tr(S::TipImage))) runCommand(CmdInsertImage);
@@ -311,7 +301,7 @@ void App::drawEditor(const Rect& area) {
         Rect r{x, cy - 15, w, 30};
         bool clicked = hoverArea(ctx, makeId(key), r, radiusS, night3);
         g.strokeRound(r, radiusS, hairline);
-        g.icon(icon, {labelled ? r.x + 9 : r.cx() - 8, r.cy() - 8, 16, 16}, col, 1.6f);
+        g.icon(icon, {labelled ? r.x + 9 : r.cx() - 8, r.cy() - 8, 16, 16}, col);
         if (labelled) g.text(label, {r.x + 30, r.y, w - 34, r.h}, Font::Small, snow1);
         ctx.tooltip(r, tipText);
         x += w + (labelled ? 6 : 2);
@@ -332,7 +322,7 @@ void App::drawEditor(const Rect& area) {
             for (auto& m : more) { items.push_back({m.second}); tbOverflow_.push_back(m.first); }
             ctx.openList(id, r, items, -1, 280);
         }
-        g.icon(Icon::Dots, {r.cx() - 8, r.cy() - 8, 16, 16}, snow2, 1.6f);
+        g.icon(Icon::Dots, {r.cx() - 8, r.cy() - 8, 16, 16}, snow2);
         ctx.tooltip(r, tr(S::TipMore));
         x = r.r() + 2;
     }
@@ -342,7 +332,8 @@ void App::drawEditor(const Rect& area) {
         auto rib = [&](const char* key, Icon icon, bool selected, const std::wstring& tipText) -> bool {
             rx -= 32;
             Rect r{rx, cy - 15, 30, 30};
-            bool clicked = iconButton(ctx, makeId(key), r, icon, selected ? look.accent : snow2, selected, 16);
+            bool clicked = hoverArea(ctx, makeId(key), r, radiusS, night3, selected, night3);
+            g.icon(icon, {r.cx() - 8, r.cy() - 8, 16, 16}, selected ? look.accent : snow2);
             ctx.tooltip(r, tipText);
             return clicked;
         };
@@ -351,7 +342,7 @@ void App::drawEditor(const Rect& area) {
         rx -= 32;
         Rect ir{rx, cy - 15, 30, 30};
         if (hoverArea(ctx, makeId("tb-inv"), ir, radiusS, night3, v.invisibles, night3)) runCommand(CmdViewInvisibles);
-        g.text(L"¶", ir, Font::Subtitle, v.invisibles ? look.accent : snow2, Align::Center);
+        glyphLetter(g, ir, L"¶", v.invisibles ? look.accent : snow2);
         ctx.tooltip(ir, tip(S::CmdInvisibles, L"Ctrl+Shift+8", S::TipInvisibles));
         {
             // the sheet theme: one button with a small sheet in the colour of the paper (also in the View menu)
@@ -359,10 +350,10 @@ void App::drawEditor(const Rect& area) {
             Rect r{rx, cy - 15, 30, 30};
             bool dark = d.doc.profile == doc::ProfileMode::Custom;
             if (hoverArea(ctx, makeId("tb-theme"), r, radiusS, night3, dark, night3)) runCommand(dark ? CmdViewThemeClassic : CmdViewThemeCustom);
-            Rect sw{r.cx() - 6, r.cy() - 8, 12, 16};
+            Rect sw{r.cx() - 5.5f, r.cy() - 6.5f, 11, 13};
             g.fillRound(sw, 2, rgb(v.profile().paper));
-            g.strokeRound(sw, 2, dark ? look.accent : snow2);
-            for (int i = 0; i < 3; ++i) g.line(sw.x + 3, sw.y + 4.5f + i * 3.5f, sw.r() - 3, sw.y + 4.5f + i * 3.5f, rgb(v.profile().text), 1.0f);
+            g.strokeRound(sw, 2, dark ? look.accent : snow2, kGlyphLine);
+            for (int i = 0; i < 3; ++i) g.line(sw.x + 3, sw.y + 3.5f + i * 3.0f, sw.r() - 3, sw.y + 3.5f + i * 3.0f, rgb(v.profile().text), 1.0f);
             ctx.tooltip(r, tr(S::TipThemeToggle));
         }
     }

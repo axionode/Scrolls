@@ -240,6 +240,34 @@ std::unique_ptr<Dialog> makeSettingsDialog(App& a);
 std::unique_ptr<Dialog> makeTableDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makeParagraphDialog(App& a, OpenDoc& d);
 std::unique_ptr<Dialog> makeRuleDialog(App& a, OpenDoc& d);
+// Toolbar pictures drawn by hand, for the document and the spreadsheet toolbars alike. Every one lives in the same
+// box in the middle of its 30 by 30 button: 13 wide and 11 high, drawn with a 1.5 line, the size the icons of the
+// set have at 16. Letters (bold, underline, strike, colour, marks) are one font at one height, a pixel above the
+// middle so that a bar fits under them.
+inline constexpr float kGlyphLine = 1.5f;
+// kind: 0 left, 1 centre, 2 right, 3 justified
+inline void glyphAlign(ui::Gfx& g, const ui::Rect& r, int kind, ui::Color c) {
+    const float w = 13, x0 = r.cx() - w / 2;
+    float ws[4] = {w, w * 0.62f, w, w * 0.62f};
+    for (int i = 0; i < 4; ++i) {
+        float y = r.cy() - 5.5f + i * 11.0f / 3;
+        float lw = kind == 3 ? w : ws[i];
+        float lx = kind == 1 ? x0 + (w - lw) / 2 : kind == 2 ? x0 + w - lw : x0;
+        g.line(lx, y, lx + lw, y, c, kGlyphLine);
+    }
+}
+inline void glyphLetter(ui::Gfx& g, const ui::Rect& r, const wchar_t* s, ui::Color c) {
+    g.text(s, {r.x, r.y - 1, r.w, r.h}, ui::Font::BodyStrong, c, ui::Align::Center);
+}
+// a slanted I with serifs, as high as the capital letters beside it
+inline void glyphItalic(ui::Gfx& g, const ui::Rect& r, ui::Color c) {
+    float t = r.cy() - 6, b = r.cy() + 4;
+    g.line(r.cx() + 1.5f, t, r.cx() - 1.5f, b, c, kGlyphLine);
+    g.line(r.cx() - 0.5f, t, r.cx() + 4, t, c, kGlyphLine);
+    g.line(r.cx() - 4, b, r.cx() + 0.5f, b, c, kGlyphLine);
+}
+inline ui::Rect glyphBar(const ui::Rect& r) { return {r.cx() - 6.5f, r.b() - 8.5f, 13, 2.5f}; }
+
 // The colours offered for text, lines and cell backgrounds (ADR-0028): calm business tones that go together.
 // Text and lines: neutrals first, then muted colours, white last (for dark heading rows).
 inline constexpr uint32_t kInkPalette[] = {0x000000, 0x2B2F36, 0x44546A, 0x6B7280, 0x9AA0A6, 0x1F3A5F, 0x2E5E8C, 0x2F6B5A,
