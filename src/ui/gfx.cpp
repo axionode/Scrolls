@@ -509,6 +509,18 @@ float Gfx::pixel() const {
     return k > 0 ? 1.0f / k : 1.0f;
 }
 
+Rect Gfx::ruleBox(const Rect& r, float add) const {
+    D2D1_MATRIX_3X2_F m;
+    dc_->GetTransform(&m);
+    float s = dpi_ / 96.0f;
+    float kx = m._11 * s, ky = m._22 * s, ox = m._31 * s, oy = m._32 * s;
+    if (kx <= 0 || ky <= 0 || m._12 != 0 || m._21 != 0) return r;
+    // the same rounding as a one pixel rule: round(position - half a pixel)
+    auto at = [&](float v, float k, float o) { return (std::round(v * k + o - 0.5f) + add - o) / k; };
+    float x0 = at(r.x, kx, ox), x1 = at(r.r(), kx, ox), y0 = at(r.y, ky, oy), y1 = at(r.b(), ky, oy);
+    return {x0, y0, x1 - x0, y1 - y0};
+}
+
 Rect Gfx::snapped(const Rect& r) const {
     D2D1_MATRIX_3X2_F m;
     dc_->GetTransform(&m);

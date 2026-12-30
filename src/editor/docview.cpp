@@ -1794,20 +1794,25 @@ void DocView::drawPage(ui::Gfx& g, const Page& p, float, float) {
     Color hitC = dark ? ui::rgb(0xEBCB8B, 0.4f) : ui::rgb(0xFFE08A);
     Pos sa = sel.start(), se = sel.end();
     int pageIdx = (int)(&p - pages_.data());
-    for (auto& cb : p.cells)
-        if (cb.shade >= 0) {
-            // A line sits on the pixel just above and to the left of the cell's corner. The background covers
-            // that pixel too: where a line was removed there is colour, not a white gap (a line that is there
-            // is drawn over it afterwards).
+    // Cell backgrounds are set on the very pixels of the cell's lines (ADR-0028): a background reaches from the
+    // pixel of the left line to the pixel of the right line and from the top line to the bottom one, so a filled
+    // cell is exactly as wide as a cell with lines, and where a line was removed there is colour, not a gap.
+    // The pixel of a line shared by two filled cells goes to the upper or left one: first every background is
+    // laid with all four line pixels, then again without its top and left ones.
+    for (int pass = 0; pass < 2; ++pass)
+        for (auto& cb : p.cells) {
+            if (cb.shade < 0) continue;
             Rect sr{p.mL + cb.x, cb.y, cb.w, cb.h};
             if (dark) {
-                sr = g.snapped(sr);   // a translucent tint: overlapping tints would show, so it stays inside the cell
+                // a translucent tint: tints laid over each other would show, so each keeps to its own pixels
+                if (pass) continue;
+                sr = exporting_ ? sr : g.ruleBox(sr);
             } else if (exporting_) {
-                sr = {sr.x - 0.34f, sr.y - 0.34f, sr.w + 0.68f, sr.h + 0.68f};
+                if (pass) continue;   // in a PDF neighbours meet exactly on the line's axis
             } else {
                 float px = g.pixel();
-                sr = g.snapped(sr);
-                sr = {sr.x - px, sr.y - px, sr.w + px, sr.h + px};
+                sr = g.ruleBox(sr, pass ? 1.0f : 0.0f);
+                if (!pass) { sr.w += px; sr.h += px; }
             }
             g.fill(sr, dark ? rgbColor((uint32_t)cb.shade, 0.35f) : rgbColor((uint32_t)cb.shade));
         }
