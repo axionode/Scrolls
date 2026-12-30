@@ -1803,18 +1803,14 @@ void DocView::drawPage(ui::Gfx& g, const Page& p, float, float) {
         for (auto& cb : p.cells) {
             if (cb.shade < 0) continue;
             Rect sr{p.mL + cb.x, cb.y, cb.w, cb.h};
-            if (dark) {
-                // a translucent tint: tints laid over each other would show, so each keeps to its own pixels
-                if (pass) continue;
-                sr = exporting_ ? sr : g.ruleBox(sr);
-            } else if (exporting_) {
+            if (exporting_) {
                 if (pass) continue;   // in a PDF neighbours meet exactly on the line's axis
             } else {
                 float px = g.pixel();
                 sr = g.ruleBox(sr, pass ? 1.0f : 0.0f);
                 if (!pass) { sr.w += px; sr.h += px; }
             }
-            g.fill(sr, dark ? rgbColor((uint32_t)cb.shade, 0.35f) : rgbColor((uint32_t)cb.shade));
+            g.fill(sr, rgbColor(dark ? shadeOn(profile_.paper, (uint32_t)cb.shade) : (uint32_t)cb.shade));
         }
     // Several selected cells of a table are shown as cells: a tint over each of them (ADR-0028).
     uint32_t selTable = 0;

@@ -18,6 +18,22 @@ double contrast(uint32_t a, uint32_t b) {
 
 bool Profile::darkPaper() const { return lum(paper) < 0.18; }
 
+uint32_t shadeOn(uint32_t paper, uint32_t c) {
+    // Light backgrounds become quiet dark tones a little above the sheet, bright and deep ones stay colours of
+    // middle lightness: light text reads on all of them and a heading row still stands out.
+    double r = ((c >> 16) & 0xFF) / 255.0, g = ((c >> 8) & 0xFF) / 255.0, b = (c & 0xFF) / 255.0;
+    double mx = std::max({r, g, b}), mn = std::min({r, g, b}), l = (mx + mn) / 2;
+    double pr = ((paper >> 16) & 0xFF) / 255.0, pg = ((paper >> 8) & 0xFF) / 255.0, pb = (paper & 0xFF) / 255.0;
+    double pl = (std::max({pr, pg, pb}) + std::min({pr, pg, pb})) / 2;
+    double nl = std::clamp(pl + 0.06 + (1.0 - l) * 0.30, 0.0, 0.5);
+    double chroma = mx - mn, k = std::min(1.0, 2 * nl) * 0.75;
+    auto f = [&](double v) {
+        double out = chroma > 0 ? nl + (v - l) / chroma * k * std::min(1.0, chroma * 4) * 0.5 : nl;
+        return (uint32_t)std::lround(std::clamp(out, 0.0, 1.0) * 255);
+    };
+    return (f(r) << 16) | (f(g) << 8) | f(b);
+}
+
 uint32_t readableOn(uint32_t paper, uint32_t c) {
     if (contrast(paper, c) >= 3.0) return c;
     // flip lightness, keep hue

@@ -513,7 +513,15 @@ struct HtmlBuilder {
             else if (al == "justify") pendingAlign = Align::Justify;
             if (!needBlock && al.size() && !d.blocks.empty()) d.blocks.back().pf.align = pendingAlign;
         }
-        applyStyle(f, st);
+        // the background of a cell, a row or a table is the cell's background, not a highlight of its text
+        if (n == "td" || n == "th" || n == "tr" || n == "table" || n == "tbody" || n == "thead" || n == "tfoot") {
+            auto own = st;
+            own.erase("background");
+            own.erase("background-color");
+            applyStyle(f, own);
+        } else {
+            applyStyle(f, st);
+        }
         if (!t.selfClose) {
             stack.push_back({n, f, block});
             // a line above or below a paragraph: border-top and border-bottom of p, h1..h6 and of the div Word wraps them in

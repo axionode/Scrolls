@@ -60,6 +60,7 @@ ResolvedPara resolvePara(const Profile& p, const Block& b);
 // print-friendly colours for export from a dark profile (ADR-0006): paper white, light text dark
 uint32_t printColor(const Profile& p, uint32_t c);
 double contrast(uint32_t a, uint32_t b);
+uint32_t shadeOn(uint32_t paper, uint32_t c);      // display-only: a cell background on a dark sheet, same hue, a dark tone
 uint32_t readableOn(uint32_t paper, uint32_t c);   // display-only lightness flip for low contrast colours
 
 }  // namespace sc::doc

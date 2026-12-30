@@ -1324,6 +1324,10 @@ TEST(html_cell_borders) {
     // a table that names no borders keeps thin lines; border="0" means none
     ImportResult plain = importHtml("<table><tr><td>a</td></tr></table>");
     CHECK(plain.doc.blocks[0].cell.plainBorders());
+    // the background of a cell is the cell's, not a highlight of its text; a span inside keeps its own
+    ImportResult bg = importHtml("<table><tr><td style='background:#BBDEFB'>a<span style='background:#FFE082'>b</span></td></tr></table>");
+    CHECK(bg.doc.blocks[0].cell.shade == 0xBBDEFB && bg.doc.blocks[0].runs.size() == 2);
+    CHECK(bg.doc.blocks[0].runs[0].fmt.highlight < 0 && bg.doc.blocks[0].runs[1].fmt.highlight == 0xFFE082);
     ImportResult zero = importHtml("<table border=0><tr><td>a</td></tr></table>");
     CHECK(!zero.doc.blocks[0].cell.bT.on() && !zero.doc.blocks[0].cell.bR.on());
 }
