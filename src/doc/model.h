@@ -206,6 +206,7 @@ struct Document {
     Meta meta;
     ProfileMode profile = ProfileMode::Classic;
     std::string customProfile = "nordic";
+    bool autoHyphen = false;      // words are broken at line ends by the rules (ADR-0029); off as in Word
     uint64_t nextId = 1;
     uint32_t verSeq = 0;          // last block version handed out; versions only grow
     std::map<uint64_t, Media> media;   // pictures used by inline images and floats

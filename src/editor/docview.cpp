@@ -1,4 +1,5 @@
 #include "editor/docview.h"
+#include "doc/hyphen.h"
 
 #include <map>
 
@@ -330,7 +331,8 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
     float width = 0;
     // the content width comes from the page the block is laid out on; paginate() stores it beforehand
     width = L.width;
-    if (L.layout && L.version == b.version && L.profileRev == profileRev_ && L.devGen == devGen_) return L;
+    if (L.layout && L.version == b.version && L.profileRev == profileRev_ && L.devGen == devGen_ && L.hyph == doc_->autoHyphen) return L;
+    L.hyph = doc_->autoHyphen;
     L.version = b.version;
     L.profileRev = profileRev_;
     L.devGen = devGen_;
@@ -364,6 +366,13 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
     ResolvedChar base = resolveChar(profile_, b.style, CharFmt{});
     std::wstring text = wideOf(b.text);
     L.pre = 0;
+    // Automatic hyphenation: soft hyphens go into the text of the layout only, the document keeps its words whole.
+    // Headings and code are not broken.
+    L.ins.clear();
+    if (doc_->autoHyphen && (b.style == StyleId::Normal || b.style == StyleId::Quote)) {
+        hyphenPoints(b.text, L.ins);
+        for (size_t k = L.ins.size(); k-- > 0;) text.insert(text.begin() + L.ins[k], L'\x00AD');
+    }
     // First line: an indent is a spacer in front of the text. A hanging first line (negative) of a plain paragraph is
     // the same spacer with a negative width: the line starts to the left of the others and gets that much more room.
     float firstX = tw(rp.firstLine);
@@ -398,7 +407,7 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
         sp->Release();
     }
     bool dark = profile_.darkPaper();
-    uint32_t p = (uint32_t)L.pre;
+    int mpos = 0;   // model offset of the run
     if (!g.dc()) return L;
     // Text of automatic colour turns white in a cell with a dark background, as in Word (ADR-0028): a heading
     // row of a deep tone needs no separate change of the text colour. A colour the person chose stays.
@@ -410,8 +419,8 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
     uint32_t autoCol = onDarkCell ? 0xFFFFFF : base.color;
     lay->SetDrawingEffect(brushFor(g, autoCol), {0, (UINT32)text.size()});
     for (auto& r : b.runs) {
-        DWRITE_TEXT_RANGE rg{p, (UINT32)r.len};
-        p += (uint32_t)r.len;
+        DWRITE_TEXT_RANGE rg{L.lpb(mpos), L.lpb(mpos + r.len) - L.lpb(mpos)};
+        mpos += r.len;
         ResolvedChar rc = resolveChar(profile_, b.style, r.fmt);
         if (rc.font != base.font) lay->SetFontFamilyName(familyFor(rc.font, base.font).c_str(), rg);
         if (rc.size != base.size) lay->SetFontSize(pt20(rc.size), rg);
@@ -434,7 +443,7 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
             float iw = tw(r.fmt.imgW), ih = tw(r.fmt.imgH);
             if (iw > w) { ih *= w / iw; iw = w; }
             for (UINT32 k = 0; k < rg.length; ++k) {
-                if (b.text[(size_t)(rg.startPosition - L.pre + k)] != kObject) continue;
+                if (b.text[(size_t)L.mp((int)(rg.startPosition + k))] != kObject) continue;
                 ImageObject* io = new ImageObject(this, r.fmt.img, iw, ih);
                 lay->SetInlineObject(io, {rg.startPosition + k, 1});
                 io->Release();
@@ -482,7 +491,7 @@ ParaLayout& DocView::layoutOf(int i, ui::Gfx& g) {
             while (e > 0 && text[e - 1] == L' ') --e;
             if (e == 0 || text[e - 1] != 0x00AD) continue;
             // the font and colour of the letter before it
-            int model = (int)e - 1 - L.pre, run0 = 0;
+            int model = L.mp((int)e - 1), run0 = 0;
             ResolvedChar rc = base;
             const CharFmt* cf = nullptr;
             for (auto& r : b.runs) {
@@ -770,10 +779,10 @@ bool DocView::caretRect(Pos p, float& x, float& y, float& h) {
     if (it == cache_.end() || !it->second.layout || blockFrags_[(size_t)p.block].empty()) return false;
     ParaLayout& L = it->second;
     const Block& b = doc_->blocks[(size_t)p.block];
-    UINT32 tp = (UINT32)(L.pre + p.off);
+    UINT32 tp = L.lp(p.off);
     FLOAT cx = 0, cy = 0;
     DWRITE_HIT_TEST_METRICS m{};
-    UINT32 len = (UINT32)(L.pre + b.length());
+    UINT32 len = L.lp(b.length());
     if (tp >= len && len > 0) L.layout->HitTestTextPosition(len - 1, TRUE, &cx, &cy, &m);
     else L.layout->HitTestTextPosition(tp, FALSE, &cx, &cy, &m);
     if (b.length() == 0 && L.pre == 0) cy = 0;
@@ -850,7 +859,8 @@ Pos DocView::hit(float x, float y) {
     BOOL trailing = FALSE, inside = FALSE;
     DWRITE_HIT_TEST_METRICS m{};
     L.layout->HitTestPoint(lx - pg.mL - best->x - L.indentL, ty, &trailing, &inside, &m);
-    int pos = (int)m.textPosition + (trailing ? (int)m.length : 0) - L.pre;
+    int pos = (int)m.textPosition + (trailing ? (int)m.length : 0);
+    pos = L.mp(pos);
     return clampPos(*doc_, {best->block, std::max(0, pos)});
 }
 
@@ -859,14 +869,14 @@ Pos DocView::lineEdge(Pos p, bool end) {
     if (it == cache_.end() || !it->second.layout) return p;
     ParaLayout& L = it->second;
     const Block& b = doc_->blocks[(size_t)p.block];
-    int tp = L.pre + p.off;
+    int tp = (int)L.lp(p.off);
     size_t line = 0;
     for (size_t k = 0; k < L.lineStart.size(); ++k)
         if ((int)L.lineStart[k] <= tp) line = k;
     // a caret at the start of a wrapped line belongs to that line
-    int s = (int)L.lineStart[line] - L.pre;
+    int s = L.mp((int)L.lineStart[line]);
     if (!end) return {p.block, std::max(0, s)};
-    int e = (int)(L.lineStart[line] + L.lineLen[line]) - L.pre;
+    int e = L.mp((int)(L.lineStart[line] + L.lineLen[line]));
     bool last = line + 1 == L.lineStart.size();
     if (!last && e > 0 && e <= b.length()) {
         char16_t c = b.text[(size_t)e - 1];
@@ -1877,9 +1887,9 @@ void DocView::drawPage(ui::Gfx& g, const Page& p, float, float) {
         auto rangeRects = [&](int a, int e, Color col, float minW) {
             if (e < a) return;
             UINT32 cnt = 0;
-            L.layout->HitTestTextRange((UINT32)(L.pre + a), (UINT32)(e - a), ox, oy, nullptr, 0, &cnt);
+            L.layout->HitTestTextRange(L.lp(a), L.lp(e) - L.lp(a), ox, oy, nullptr, 0, &cnt);
             std::vector<DWRITE_HIT_TEST_METRICS> ms(cnt ? cnt : 1);
-            if (cnt) L.layout->HitTestTextRange((UINT32)(L.pre + a), (UINT32)(e - a), ox, oy, ms.data(), cnt, &cnt);
+            if (cnt) L.layout->HitTestTextRange(L.lp(a), L.lp(e) - L.lp(a), ox, oy, ms.data(), cnt, &cnt);
             for (UINT32 k = 0; k < cnt; ++k) {
                 float w = std::max(ms[k].width, minW);
                 g.fill({ms[k].left, ms[k].top, w, ms[k].height}, col);
@@ -1956,10 +1966,10 @@ void DocView::drawPage(ui::Gfx& g, const Page& p, float, float) {
             for (const SpellRange& sr : speller().check(b)) {
                 if (sel.empty() && sel.focus.block == f.block && sel.focus.off == sr.e && focused_) continue;
                 UINT32 cnt = 0;
-                L.layout->HitTestTextRange((UINT32)(L.pre + sr.a), (UINT32)(sr.e - sr.a), ox, oy, nullptr, 0, &cnt);
+                L.layout->HitTestTextRange(L.lp(sr.a), L.lp(sr.e) - L.lp(sr.a), ox, oy, nullptr, 0, &cnt);
                 if (!cnt) continue;
                 std::vector<DWRITE_HIT_TEST_METRICS> ms(cnt);
-                L.layout->HitTestTextRange((UINT32)(L.pre + sr.a), (UINT32)(sr.e - sr.a), ox, oy, ms.data(), cnt, &cnt);
+                L.layout->HitTestTextRange(L.lp(sr.a), L.lp(sr.e) - L.lp(sr.a), ox, oy, ms.data(), cnt, &cnt);
                 for (UINT32 k = 0; k < cnt; ++k) {
                     float y = ms[k].top + ms[k].height - 1.6f;
                     if (y < f.y || y > f.y + f.h) continue;
@@ -1982,7 +1992,7 @@ void DocView::drawPage(ui::Gfx& g, const Page& p, float, float) {
                 if (!(ch == u' ' || ch == u'\t' || ch == kLineBreak || sus)) continue;
                 FLOAT cx = 0, cy = 0;
                 DWRITE_HIT_TEST_METRICS m{};
-                L.layout->HitTestTextPosition((UINT32)(L.pre + k), FALSE, &cx, &cy, &m);
+                L.layout->HitTestTextPosition(L.lp(k), FALSE, &cx, &cy, &m);
                 float x = ox + cx, y = oy + cy;
                 if (y + m.height < f.y || y > f.y + f.h) continue;
                 if (sus) g.fill({x, y, std::max(m.width, 3.0f), m.height}, susC);
@@ -2749,10 +2759,10 @@ bool DocView::imageRect(Pos p, float& x, float& y, float& w, float& h) {
     if (iw > maxW) { ih *= maxW / iw; iw = maxW; }
     FLOAT cx = 0, cy = 0;
     DWRITE_HIT_TEST_METRICS m{};
-    L.layout->HitTestTextPosition((UINT32)(L.pre + p.off), FALSE, &cx, &cy, &m);
+    L.layout->HitTestTextPosition(L.lp(p.off), FALSE, &cx, &cy, &m);
     int line = 0;
     for (size_t k = 0; k < L.lineStart.size(); ++k)
-        if ((int)L.lineStart[k] <= L.pre + p.off) line = (int)k;
+        if ((int)L.lineStart[k] <= (int)L.lp(p.off)) line = (int)k;
     for (auto& [pi, fi] : blockFrags_[(size_t)p.block]) {
         const Page& pg = pages_[(size_t)pi];
         const Frag& fr = pg.frags[(size_t)fi];

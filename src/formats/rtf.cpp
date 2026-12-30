@@ -625,6 +625,7 @@ private:
         if (w == "ansicpg") { ansiCp_ = n; return; }
         if (w == "deff") { defFont_ = n; return; }
         auto docProp = [&](int32_t SectionProps::*field) { docSect_.*field = n; if (!sectSeen_) sect_.*field = n; };
+        if (w == "hyphauto") { d_->autoHyphen = !hasNum || n != 0; return; }
         if (w == "paperw") { docProp(&SectionProps::pageW); return; }
         if (w == "paperh") { docProp(&SectionProps::pageH); return; }
         if (w == "margl") { docProp(&SectionProps::marginL); return; }
@@ -975,6 +976,7 @@ private:
             o += "\\paperw" + std::to_string(s.width()) + "\\paperh" + std::to_string(s.height()) + "\\margl" + std::to_string(s.marginL) + "\\margr" +
                  std::to_string(s.marginR) + "\\margt" + std::to_string(s.marginT) + "\\margb" + std::to_string(s.marginB);
             if (s.landscape) o += "\\landscape";
+            if (d_.autoHyphen) o += "\\hyphauto1";
             o += "\r\n";
         }
         o += "\\sectd\\pgwsxn" + std::to_string(s.width()) + "\\pghsxn" + std::to_string(s.height()) + "\\marglsxn" + std::to_string(s.marginL) +

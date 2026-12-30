@@ -5,6 +5,7 @@
 
 #include "runner.h"
 
+#include "doc/hyphen.h"
 #include "doc/cleanup.h"
 #include "doc/edit.h"
 #include "doc/lists.h"
@@ -549,6 +550,38 @@ TEST(list_labels_numbering) {
 }
 
 // ADR-0028: the line under a heading stays with its text. Enter at its end leaves the new line without one.
+// the word with a hyphen at every point the rules allow
+static std::u16string hyphenated(const std::u16string& w) {
+    std::vector<uint32_t> p;
+    hyphenPoints(w, p);
+    std::u16string out = w;
+    for (size_t k = p.size(); k-- > 0;) out.insert(out.begin() + p[k], u'-');
+    return out;
+}
+
+TEST(hyphenation_rules) {
+    CHECK(hyphenated(u"переносы") == u"пе-ре-но-сы");
+    CHECK(hyphenated(u"программа") == u"прог-рам-ма");
+    CHECK(hyphenated(u"подъезд") == u"подъ-езд");
+    CHECK(hyphenated(u"майка") == u"май-ка");
+    CHECK(hyphenated(u"большой") == u"боль-шой");
+    CHECK(hyphenated(u"Документ") == u"До-ку-мент");
+    CHECK(hyphenated(u"автоматические") == u"ав-то-ма-ти-чес-кие");
+    // nothing to break: short words, one vowel, capitals, a single letter is never left or carried
+    CHECK(hyphenated(u"дом") == u"дом" && hyphenated(u"мост") == u"мост" && hyphenated(u"вскользь") == u"вскользь");
+    CHECK(hyphenated(u"СССР") == u"СССР" && hyphenated(u"ГОСТ") == u"ГОСТ");
+    CHECK(hyphenated(u"осень") == u"осень" && hyphenated(u"армия") == u"ар-мия");
+    // the author's own breaks and compounds are left alone; English is not touched
+    CHECK(hyphenated(u"пере\u00ADносы") == u"пере\u00ADносы");
+    CHECK(hyphenated(u"северо-восток") == u"северо-восток");
+    CHECK(hyphenated(u"automatic hyphenation") == u"automatic hyphenation");
+    CHECK(hyphenated(u"Сумма договора, включая расходы") == u"Сум-ма до-го-во-ра, вклю-чая рас-хо-ды");
+    // offsets are in the text of the paragraph, ascending
+    std::vector<uint32_t> p;
+    hyphenPoints(u"и переносы", p);
+    CHECK(p.size() == 3 && p[0] == 4 && p[1] == 6 && p[2] == 8);
+}
+
 TEST(paragraph_rule_and_enter) {
     Document d;
     Block h = d.makeParagraph(u"INVOICE");

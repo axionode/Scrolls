@@ -86,7 +86,7 @@ enum Cmd : int {
     CmdReplaceDlg, CmdSelectAllText,
     CmdInsertTable = 40, CmdInsertImage, CmdInsertFacsimile, CmdInsertSeparator, CmdInsertPageBreak, CmdInsertHeaderFooter,
     CmdFmtBold = 60, CmdFmtItalic, CmdFmtUnderline, CmdFmtStrike, CmdFmtParagraph, CmdFmtPageSetup, CmdFmtOrientation,
-    CmdFmtProfiles, CmdFmtLandscape, CmdFmtPortrait,
+    CmdFmtProfiles, CmdFmtLandscape, CmdFmtPortrait, CmdFmtHyphenation,
     CmdToolCleanText = 80, CmdToolCleanKeep, CmdToolCleanDlg, CmdToolListsToDash, CmdToolSpelling, CmdToolProperties,
     CmdToolTemplates, CmdToolSettings,
     CmdViewInvisibles = 100, CmdViewZoom, CmdLangEn, CmdLangRu, CmdViewFitWidth, CmdView100,

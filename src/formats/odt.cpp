@@ -209,6 +209,7 @@ private:
                 std::string bb = attr(p, "border-bottom");
                 if (!bb.empty() && bb != "none") { s.borderBottom = true; s.borderWidth = bb.find("double") != std::string::npos ? 2 : lenTw(bb) >= 30 ? 1 : 0; }
             } else if (is(p, "text-properties")) {
+                if (attr(p, "hyphenate") == "true") res_.doc.autoHyphen = true;   // a style that hyphenates: the document does
                 std::string fw = attr(p, "font-weight");
                 if (!fw.empty()) s.bold = (fw == "bold" || atoi(fw.c_str()) >= 600) ? 1 : 0;
                 std::string fs = attr(p, "font-style");
@@ -1270,7 +1271,10 @@ private:
             if (parent) p += std::string(" style:parent-style-name=\"") + parent + "\"";
             if (outline) p += " style:default-outline-level=\"" + std::to_string(outline) + "\"";
             p += "><style:paragraph-properties fo:margin-top=\"" + cm(sd.spaceBefore) + "\" fo:margin-bottom=\"" + cm(sd.spaceAfter) + "\"" +
-                 (sd.keepNext ? " fo:keep-with-next=\"always\"" : "") + "/><style:text-properties " + textProps(rc, CharFmt{}) + "/></style:style>";
+                 (sd.keepNext ? " fo:keep-with-next=\"always\"" : "") + "/><style:text-properties " + textProps(rc, CharFmt{}) +
+                 (d_.autoHyphen && (id == StyleId::Normal || id == StyleId::Quote)
+                      ? " fo:hyphenate=\"true\" fo:hyphenation-remain-char-count=\"2\" fo:hyphenation-push-char-count=\"2\"" : "") +
+                 "/></style:style>";
             s += p;
         };
         sty("Standard", "Default Paragraph Style", nullptr, StyleId::Normal, 0);

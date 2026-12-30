@@ -28,7 +28,7 @@ struct Sel {
 };
 
 struct Op {
-    enum Kind : uint8_t { Replace = 0, SetMeta, SetSection, SetProfile, SetFloats };
+    enum Kind : uint8_t { Replace = 0, SetMeta, SetSection, SetProfile, SetFloats, SetHyphen };
     Kind kind = Replace;
     int index = 0;
     std::vector<Block> removed, inserted;
@@ -37,6 +37,7 @@ struct Op {
     ProfileMode profOld = ProfileMode::Classic, profNew = ProfileMode::Classic;
     std::string customOld, customNew;
     std::vector<Float> floatsOld, floatsNew;
+    bool hyphOld = false, hyphNew = false;
 };
 
 enum class ChangeKind : uint8_t { Other = 0, Typing, Delete };
@@ -98,6 +99,7 @@ Change editReplaceRange(Document& d, int first, int last, std::vector<Block> blo
 Change editMeta(Document& d, const Meta& m);
 Change editSection(Document& d, const SectionProps& sp);
 Change editProfile(Document& d, ProfileMode mode, const std::string& custom);
+Change editHyphenation(Document& d, bool on);
 Change editFloats(Document& d, std::vector<Float> floats);
 
 // toggles used by the toolbar: true when the whole selection already has the attribute

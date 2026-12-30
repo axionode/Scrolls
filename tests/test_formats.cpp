@@ -1305,6 +1305,26 @@ TEST(docx_table_borders_from_style) {
 }
 
 // Cells pasted from Excel and Word bring their borders: inline styles and the class rules of a <style> block.
+TEST(hyphenation_setting_roundtrip) {
+    Document d;
+    d.blocks.push_back(d.makeParagraph(u"Автоматические переносы"));
+    d.autoHyphen = true;
+    ExportStyle st;
+    ImportResult x = importDocx(exportDocx(d, st));
+    CHECK(x.ok && x.doc.autoHyphen);
+    ImportResult o = importOdt(exportOdt(d, st));
+    CHECK(o.ok && o.doc.autoHyphen);
+    std::string rtf = exportRtf(d, st, false);
+    ImportResult r = importRtf(Bytes(rtf.begin(), rtf.end()));
+    CHECK(r.ok && r.doc.autoHyphen);
+    Document back;
+    CHECK(documentFromJson(documentToJson(d, false), back) && back.autoHyphen);
+    d.autoHyphen = false;
+    CHECK(!importDocx(exportDocx(d, st)).doc.autoHyphen && !importOdt(exportOdt(d, st)).doc.autoHyphen);
+    std::string rtf0 = exportRtf(d, st, false);
+    CHECK(!importRtf(Bytes(rtf0.begin(), rtf0.end())).doc.autoHyphen);
+}
+
 TEST(html_cell_borders) {
     ImportResult r = importHtml(
         "<html><head><style><!--td {border:none; padding:0}\n.xl65 {border:.5pt solid windowtext; background:#D9E2F3}\n"

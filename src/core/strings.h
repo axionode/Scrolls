@@ -53,6 +53,7 @@
     X(CmdUnderline, L"Underline", L"Подчёркнутый") \
     X(CmdStrike, L"Strikethrough", L"Зачёркнутый") \
     X(CmdParagraph, L"Paragraph…", L"Абзац…") \
+    X(CmdHyphenation, L"Automatic hyphenation", L"Автоматические переносы") \
     X(CmdPageSetup, L"Page setup…", L"Параметры страницы…") \
     X(CmdOrientation, L"Page orientation", L"Ориентация листа") \
     X(CmdProfiles, L"Profiles…", L"Профили…") \

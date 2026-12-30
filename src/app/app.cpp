@@ -473,6 +473,7 @@ void App::runCommand(int cmd) {
         case CmdFmtUnderline: if (d) d->view.toggleChar(&doc::CharFmt::underline); break;
         case CmdFmtStrike: if (d) d->view.toggleChar(&doc::CharFmt::strike); break;
         case CmdFmtParagraph: if (d) showDialog(makeParagraphDialog(*this, *d)); break;
+        case CmdFmtHyphenation: if (d) d->view.apply(doc::editHyphenation(d->doc, !d->doc.autoHyphen)); break;
         case CmdRuleDialog: if (d) showDialog(makeRuleDialog(*this, *d)); break;
         case CmdCellsDialog: if (d && d->view.inTable()) showDialog(makeCellsDialog(*this, *d)); break;
         case CmdFmtPageSetup: if (d) showDialog(makePageSetupDialog(*this, *d, d->view.sectionAtCaret())); break;
@@ -670,6 +671,12 @@ std::vector<MenuItem> App::menuItems(int menu) {
                 v.push_back(ls);
                 v.push_back(item(S::CmdParagraph, CmdFmtParagraph, Icon::None, nullptr, canEdit));
                 OpenDoc* od = active();
+                {
+                    // for the whole document, off in a new one, as in Word (ADR-0029)
+                    MenuItem hy = item(S::CmdHyphenation, CmdFmtHyphenation, Icon::None, nullptr, canEdit);
+                    hy.checked = od && od->doc.autoHyphen;
+                    v.push_back(hy);
+                }
                 v.push_back(tableBordersMenu(canEdit && od && od->view.inTable()));
             }
             v.push_back(MenuItem::sep());

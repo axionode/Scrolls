@@ -348,6 +348,7 @@ std::string documentToJson(const Document& d, bool withMedia) {
     o.set("v", Value::num(1));
     o.set("profile", Value::num((int)d.profile));
     o.set("customProfile", Value::str(d.customProfile));
+    if (d.autoHyphen) o.set("hyph", Value::num(1));
     o.set("nextId", Value::num((double)d.nextId));
     o.set("section", sectionToJson(d.firstSection));
     o.set("meta", metaToJson(d.meta));
@@ -374,6 +375,7 @@ bool documentFromJson(const std::string& text, Document& d) {
     d = {};
     d.profile = (ProfileMode)(int)o.getNum("profile", 1);
     d.customProfile = o.getStr("customProfile", "nordic");
+    d.autoHyphen = o.getNum("hyph", 0) != 0;
     d.nextId = (uint64_t)o.getNum("nextId", 1);
     if (const Value* s = o.get("section")) sectionFromJson(*s, d.firstSection);
     if (const Value* m = o.get("meta")) metaFromJson(*m, d.meta);
@@ -466,6 +468,7 @@ std::string opsToJson(const std::vector<Op>& ops) {
                 o.set("p", Value::num((int)op.profNew));
                 o.set("c", Value::str(op.customNew));
                 break;
+            case Op::SetHyphen: o.set("h", Value::num(op.hyphNew ? 1 : 0)); break;
             case Op::SetFloats: {
                 Value fl = Value::arr();
                 for (auto& f : op.floatsNew) fl.push(floatToJson(f));
@@ -504,6 +507,7 @@ bool opsFromJson(const std::string& text, std::vector<Op>& out) {
                 op.profNew = (ProfileMode)(int)o.getNum("p", 1);
                 op.customNew = o.getStr("c");
                 break;
+            case Op::SetHyphen: op.hyphNew = o.getNum("h", 0) != 0; break;
             case Op::SetFloats:
                 if (const Value* fl = o.get("fl"))
                     for (auto& x : fl->a) {

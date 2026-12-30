@@ -26,6 +26,7 @@ void applyOp(Document& d, const Op& op) {
         case Op::SetSection: d.firstSection = op.sectNew; break;
         case Op::SetProfile: d.profile = op.profNew; d.customProfile = op.customNew; break;
         case Op::SetFloats: d.floats = op.floatsNew; break;
+        case Op::SetHyphen: d.autoHyphen = op.hyphNew; break;
     }
 }
 
@@ -41,6 +42,7 @@ void revertOp(Document& d, const Op& op) {
         case Op::SetSection: d.firstSection = op.sectOld; break;
         case Op::SetProfile: d.profile = op.profOld; d.customProfile = op.customOld; break;
         case Op::SetFloats: d.floats = op.floatsOld; break;
+        case Op::SetHyphen: d.autoHyphen = op.hyphOld; break;
     }
 }
 
@@ -691,6 +693,18 @@ Change editProfile(Document& d, ProfileMode mode, const std::string& custom) {
     op.customOld = d.customProfile;
     op.profNew = mode;
     op.customNew = custom;
+    applyOp(d, op);
+    Change c;
+    c.ops.push_back(std::move(op));
+    return c;
+}
+
+Change editHyphenation(Document& d, bool on) {
+    if (d.autoHyphen == on) return {};
+    Op op;
+    op.kind = Op::SetHyphen;
+    op.hyphOld = d.autoHyphen;
+    op.hyphNew = on;
     applyOp(d, op);
     Change c;
     c.ops.push_back(std::move(op));

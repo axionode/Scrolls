@@ -1320,6 +1320,10 @@ struct Reader {
                 for (pugi::xml_node k = child(root, "rsids").first_child(); k; k = k.next_sibling()) if (is(k, "rsid")) ++rs;
                 if (rs) res.traces.push_back("rsid:" + std::to_string(rs));
                 if (child(root, "attachedTemplate")) res.traces.push_back("attached_template");
+                if (pugi::xml_node ah = child(root, "autoHyphenation")) {
+                    std::string v = attrS(ah, "val");
+                    res.doc.autoHyphen = !(v == "0" || v == "false" || v == "off");
+                }
                 int dv = 0;
                 for (pugi::xml_node k = child(root, "docVars").first_child(); k; k = k.next_sibling()) if (k.type() == pugi::node_element) ++dv;
                 if (dv) res.traces.push_back("docvars:" + std::to_string(dv));
@@ -2163,6 +2167,7 @@ struct Writer {
         std::string x = std::string(kXmlHead) + "<w:settings xmlns:w=\"" + kNsW + "\" xmlns:r=\"" + kNsR + "\"><w:zoom w:percent=\"100\"/>";
         if (st.themeColors && pr.darkPaper()) x += "<w:displayBackgroundShape/>";
         if (embedded) x += "<w:embedTrueTypeFonts/>";
+        if (d.autoHyphen) x += "<w:autoHyphenation/>";
         x += "<w:defaultTabStop w:val=\"708\"/><w:characterSpacingControl w:val=\"doNotCompress\"/>"
              "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>"
              "</w:settings>";

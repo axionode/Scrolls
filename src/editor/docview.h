@@ -24,6 +24,25 @@ struct ParaLayout {
     int devGen = -1;
     ComPtr<IDWriteTextLayout> layout;
     int pre = 0;                         // extra units before the model text (first-line indent object)
+    // Automatic hyphenation (ADR-0029): the layout text carries a soft hyphen before each of these model offsets.
+    std::vector<uint32_t> ins;
+    bool hyph = false;                   // built with automatic hyphenation on
+    // model offset -> layout position (after the hyphen that stands before it) and back
+    uint32_t lp(int off) const {
+        uint32_t n = 0;
+        while (n < ins.size() && (int)ins[n] <= off) ++n;
+        return (uint32_t)(pre + off) + n;
+    }
+    uint32_t lpb(int off) const {        // the same, before that hyphen: runs of formatting take their hyphens along
+        uint32_t n = 0;
+        while (n < ins.size() && (int)ins[n] < off) ++n;
+        return (uint32_t)(pre + off) + n;
+    }
+    int mp(int pos) const {
+        int q = pos - pre, n = 0;
+        while ((size_t)n < ins.size() && q > (int)ins[(size_t)n] + n) ++n;
+        return q - n;
+    }
     std::vector<float> lineTop, lineH;   // per line, layout coordinates
     std::vector<float> lineBase;         // baseline from the line top
     std::vector<uint32_t> lineStart, lineLen;
